@@ -13,7 +13,6 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/libraryvariablesets"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tasks"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tenants"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/variables"
@@ -33,7 +32,7 @@ const OctoLintPotentialSecrets = "OctoLintPotentialSecrets"
 // can't exhaust memory.
 const maxTaskLogBytes = 20 * 1024 * 1024
 
-// pageSize is the number of library variable sets or tasks requested per API call.
+// pageSize is the number of tasks requested per API call.
 const pageSize = 100
 
 // secretNamedVariableRegex matches a "Name = Value" fragment when the name contains a word that suggests a
@@ -236,37 +235,27 @@ func (o OctopusPotentialSecretsCheck) scanProjectVariables(g *errgroup.Group, ad
 }
 
 func (o OctopusPotentialSecretsCheck) scanLibraryVariableSets(g *errgroup.Group, addFindings func(string, string), recordError func(string, error)) {
-	for skip := 0; ; skip += pageSize {
-		page, err := libraryvariablesets.Get(o.client, o.client.GetSpaceID(), variables.LibraryVariablesQuery{
-			ContentType: "Variables",
-			Skip:        skip,
-			Take:        pageSize,
-		})
+	libraryVariableSets, err := client_wrapper.GetVariableLibraryVariableSets(o.client, o.client.GetSpaceID())
 
-		if err != nil {
-			recordError("Failed to get library variable sets", err)
-			return
-		}
+	if err != nil {
+		recordError("Failed to get library variable sets", err)
+		return
+	}
 
-		for _, lvs := range page.Items {
-			g.Go(func() error {
-				variableSet, err := o.client.Variables.GetAll(lvs.ID)
-				if err != nil {
-					recordError("Failed to get variables for library variable set "+lvs.Name, err)
-					return nil
-				}
-
-				for _, v := range variableSet.Variables {
-					o.scanVariable(addFindings, "Library variable set \""+lvs.Name+"\" variable", v)
-				}
-
+	for _, lvs := range libraryVariableSets {
+		g.Go(func() error {
+			variableSet, err := o.client.Variables.GetAll(lvs.ID)
+			if err != nil {
+				recordError("Failed to get variables for library variable set "+lvs.Name, err)
 				return nil
-			})
-		}
+			}
 
-		if len(page.Items) < pageSize {
-			return
-		}
+			for _, v := range variableSet.Variables {
+				o.scanVariable(addFindings, "Library variable set \""+lvs.Name+"\" variable", v)
+			}
+
+			return nil
+		})
 	}
 }
 

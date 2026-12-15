@@ -89,6 +89,7 @@ type OctolintConfig struct {
 	MaxPotentialSecretsProjects               int
 	MaxPotentialSecretsTenants                int
 	MaxPotentialSecretsDeploymentLogs         int
+	MaxDebugVariablesProjects                 int
 }
 
 type StringSliceArgs []string

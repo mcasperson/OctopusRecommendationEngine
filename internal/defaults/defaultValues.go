@@ -30,3 +30,4 @@ const MaxDefaultStepNameProjects = 100
 const MaxPotentialSecretsProjects = 100
 const MaxPotentialSecretsTenants = 100
 const MaxPotentialSecretsDeploymentLogs = 50
+const MaxDebugVariablesProjects = 100
