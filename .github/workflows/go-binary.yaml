@@ -456,6 +456,8 @@ jobs:
           --password=${{ secrets.GITHUB_TOKEN }}
           push from-spec /build/manifest-octolint-ghcr.yaml
 permissions:
+  # Read the previous successful run's junit-test-summary artifact, used to split the tests evenly
+  actions: read
   id-token: write
   checks: write
   contents: write
