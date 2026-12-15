@@ -1,8 +1,8 @@
-# Builds, tests and releases the Octolint Go binary, Azure Functions package and Docker images.
-# The binary is deprecated in favour of the Claude skill (see skill.yaml), so this only runs on demand.
 name: Go Binary Build
 'on':
   workflow_dispatch: {}
+  push:
+    branches: [ '**' ]
 jobs:
   tests:
     name: Test
