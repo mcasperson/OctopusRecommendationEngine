@@ -2,6 +2,7 @@ package security
 
 import (
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -165,5 +166,97 @@ func TestLineNumber(t *testing.T) {
 		if line := lineNumber(text, &lineStarts, offset); line != expected {
 			t.Fatalf("expected offset %d to be on line %d, got %d", offset, expected, line)
 		}
+	}
+}
+
+func TestIsPlausibleEmail(t *testing.T) {
+	for _, tc := range []struct {
+		text     string
+		expected bool
+	}{
+		{text: "jane.doe@example.com", expected: true},
+		{text: "ops-team@example.co.uk", expected: true},
+		{text: "first.last+deploys@mail.example.io", expected: true},
+		{text: "build-4021@ci.example.dev", expected: true},
+		// Short hex is fine, only hash length runs are rejected
+		{text: "a1b2c3d4@example.com", expected: true},
+		// Package references seen in deployment logs
+		{text: "Lcac3d04efd3a918704e3637b438335a63ffba59f@da39a3ee5e6b4b0d3255bfef95601890afd80709.zip", expected: false},
+		{text: "https_github.com_OctopusSamples_OctoPetShop.git@O0.0.0.0.cac3d04efd3a918-da39a3e", expected: false},
+		{text: "home/Octopus/Files/Feeds-1522/airflow@S7.13.2", expected: false},
+		// Each rule on its own
+		{text: "dir/user@example.com", expected: false},
+		{text: `dir\user@example.com`, expected: false},
+		{text: "user@example.c0m", expected: false},
+		{text: "user@example.c", expected: false},
+		{text: "user@d41d8cd98f00b204e9800998ecf8427e.example.com", expected: false},
+		{text: "@example.com", expected: false},
+		{text: "user@", expected: false},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			if got := isPlausibleEmail(tc.text); got != tc.expected {
+				t.Fatalf("expected %v, got %v", tc.expected, got)
+			}
+		})
+	}
+}
+
+// TestPIIScanLogIgnoresPackageReferences uses lines shaped like the deployment log lines that were reported as
+// email addresses.
+func TestPIIScanLogIgnoresPackageReferences(t *testing.T) {
+	log := strings.Join([]string{
+		"Found package Lcac3d04efd3a918704e3637b438335a63ffba59f@da39a3ee5e6b4b0d3255bfef95601890afd80709.zip in the cache",
+		"Extracting https_github.com_OctopusSamples_OctoPetShop.git@O0.0.0.0.cac3d04efd3a918-da39a3e",
+		"Package file: /home/Octopus/Files/Feeds-1522/airflow@S7.13.2.tgz",
+		"Deployed by jane.doe@example.com",
+	}, "\n")
+
+	messages := defaultPIIScanner(true).scanLog("log", log)
+
+	expected := []string{`log: EMAIL_ADDRESS (line 4) "jane.doe@example.com"`}
+	if !reflect.DeepEqual(messages, expected) {
+		t.Fatalf("expected %v, got %v", expected, messages)
+	}
+}
+
+// TestPIIScanLogIgnoresServiceNowNumbers uses ServiceNow change numbers that were reported as Indian voter IDs.
+func TestPIIScanLogIgnoresServiceNowNumbers(t *testing.T) {
+	log := strings.Join([]string{
+		"Creating change request CHG0030001",
+		"Change request CHG6232025 approved",
+		"Linked incident INC0010001 and problem PRB0040002",
+		"Request REQ0012345 for requested item RITM0012345",
+	}, "\n")
+
+	if messages := defaultPIIScanner(true).scanLog("log", log); len(messages) != 0 {
+		t.Fatalf("expected ServiceNow numbers to be ignored, got %v", messages)
+	}
+}
+
+// The allow list must only match a whole ServiceNow number, so other values are still reported.
+func TestPIIServiceNowAllowListIsAnchored(t *testing.T) {
+	pattern := regexp.MustCompile(serviceNowNumberPattern)
+
+	for value, expected := range map[string]bool{
+		"CHG0030001":     true,
+		"RITM0012345":    true,
+		"INC0010001234":  true,
+		"ABC1234567":     false,
+		"CHG003000":      false,
+		"CHG0030001X":    false,
+		"XCHG0030001":    false,
+		"chg0030001":     false,
+		"CHG0030001 now": false,
+	} {
+		if got := pattern.MatchString(value); got != expected {
+			t.Errorf("expected the ServiceNow pattern to match %q: %v, got %v", value, expected, got)
+		}
+	}
+
+	// A real voter ID is still reported
+	messages := defaultPIIScanner(true).scanVariable("v", "Voter.Epic", "ABC1234567")
+	expected := []string{`v: IN_VOTER "ABC1234567"`}
+	if !reflect.DeepEqual(messages, expected) {
+		t.Fatalf("expected %v, got %v", expected, messages)
 	}
 }

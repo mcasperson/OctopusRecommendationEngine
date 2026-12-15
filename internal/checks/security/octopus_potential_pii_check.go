@@ -3,6 +3,7 @@ package security
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,14 @@ const maxPIIExamples = 5
 var piiTypeMinimumScores = map[string]float64{
 	entities.PhoneNumber: 0.6,
 }
+
+// serviceNowNumberPattern matches ServiceNow record numbers, which deployment logs often include when deployments
+// are tied to change requests. ServiceNow numbers records as a prefix and 7 digits by default, e.g. CHG0030001,
+// which matches the Indian voter ID pattern of 3 letters and 7 digits. The prefixes are ServiceNow's defaults:
+// change requests and tasks, incidents, problems and problem tasks, requests, requested items, catalog and generic
+// tasks, knowledge articles, cases, and work orders and their tasks. alcatraz checks allow list patterns anywhere
+// in a match, so the pattern is anchored to the whole value.
+const serviceNowNumberPattern = `^(?:CHG|CTASK|INC|PRB|PTASK|REQ|RITM|SCTASK|TASK|KB|CS|WO|WOT)\d{7,10}$`
 
 var (
 	piiEngineOnce sync.Once
@@ -72,8 +81,13 @@ func newPIIScanner(minScore float64, ignoredTypes []string, printValues bool) pi
 	}
 
 	return piiScanner{
-		engine:      engine,
-		options:     alcatraz.Options{Entities: wanted, Threshold: &minScore},
+		engine: engine,
+		options: alcatraz.Options{
+			Entities:       wanted,
+			Threshold:      &minScore,
+			AllowList:      []string{serviceNowNumberPattern},
+			AllowListRegex: true,
+		},
 		minScore:    minScore,
 		printValues: printValues,
 	}
@@ -102,6 +116,9 @@ func (s piiScanner) find(text string, offset int, fromLog bool) []piiMatch {
 		if r.Score < max(s.minScore, piiTypeMinimumScores[r.EntityType]) {
 			continue
 		}
+		if r.EntityType == entities.EmailAddress && !isPlausibleEmail(r.Text) {
+			continue
+		}
 		// Logs are full of 9 digit numbers, such as byte counts, that pass the SSN checks. Only report SSNs
 		// written with separators there, e.g. 078-05-1120.
 		if fromLog && r.EntityType == entities.USSSN && !strings.ContainsAny(r.Text, "- ") {
@@ -116,6 +133,40 @@ func (s piiScanner) find(text string, offset int, fromLog bool) []piiMatch {
 	}
 
 	return matches
+}
+
+// hexRun matches a run of hex digits as long as an MD5 hash. Real email addresses don't contain hashes, but the
+// package references in deployment logs do, e.g. "L<sha1>@<sha1>.zip".
+var hexRun = regexp.MustCompile(`(?i)[0-9a-f]{32,}`)
+
+// topLevelDomain matches a plausible top-level domain: letters only, 2 to 63 of them.
+var topLevelDomain = regexp.MustCompile(`(?i)^[a-z]{2,63}$`)
+
+// isPlausibleEmail filters out text that alcatraz matches as an email address but that is really a package
+// reference or path in the "name@version" form Octopus writes to deployment logs. alcatraz allows anything the
+// email standard allows before the "@", including "/", and any word characters, digits and hyphens after it, so
+// "home/Octopus/Files/Feeds-1/airflow@S7.13.2" matches. Examples it rejects:
+//
+//	Lcac3d04efd3a918704e3637b438335a63ffba59f@da39a3ee5e6b4b0d3255bfef95601890afd80709.zip  (hashes)
+//	https_github.com_OctopusSamples_OctoPetShop.git@O0.0.0.0.cac3d04efd3a918-da39a3e  (top-level domain)
+//	home/Octopus/Files/Feeds-1522/airflow@S7.13.2  (path, and a numeric top-level domain)
+func isPlausibleEmail(text string) bool {
+	at := strings.LastIndex(text, "@")
+	if at <= 0 || at == len(text)-1 {
+		return false
+	}
+	local, domain := text[:at], text[at+1:]
+
+	if strings.ContainsAny(local, `/\`) {
+		return false
+	}
+
+	labels := strings.Split(domain, ".")
+	if !topLevelDomain.MatchString(labels[len(labels)-1]) {
+		return false
+	}
+
+	return !hexRun.MatchString(text)
 }
 
 // lineNumber returns the 1-based line containing the byte at offset. The offsets of the line starts are calculated

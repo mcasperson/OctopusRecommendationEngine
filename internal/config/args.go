@@ -20,12 +20,12 @@ type OctolintConfig struct {
 	Verbose       bool
 	OutputFile    string
 
-	// PrintPotentialSecrets includes the values of suspected secrets in the report. Off by default, because the
-	// report may be shared or saved to a file.
+	// PrintPotentialSecrets includes the values of suspected secrets in the report. It does not print PII values;
+	// see PrintPotentialPII. Off by default, because the report may be shared or saved to a file.
 	PrintPotentialSecrets bool
 
-	// PrintPotentialPII includes the values of suspected PII in the report. Off by default, because the report may
-	// be shared or saved to a file.
+	// PrintPotentialPII includes the values of suspected PII in the report. It is the only setting that does. Off by
+	// default, because the report may be shared or saved to a file.
 	PrintPotentialPII bool
 
 	// redirector settings

@@ -39,7 +39,7 @@ func ParseArgs(args []string) (*config.OctolintConfig, error) {
 	flags.BoolVar(&octolintConfig.VerboseErrors, "verboseErrors", false, "Print error details as verbose logs in Octopus")
 	flags.BoolVar(&octolintConfig.Version, "version", false, "Print the version")
 	flags.BoolVar(&octolintConfig.Spinner, "spinner", true, "Display the spinner")
-	flags.BoolVar(&octolintConfig.PrintPotentialSecrets, "printPotentialSecrets", false, "Include the values of suspected secrets in the report for the "+security.OctoLintPotentialSecrets+" check. By default only the location and the matching rule are reported. Anyone who can read the report will see the values.")
+	flags.BoolVar(&octolintConfig.PrintPotentialSecrets, "printPotentialSecrets", false, "Include the values of suspected secrets in the report for the "+security.OctoLintPotentialSecrets+" check. PII values are only included with -printPotentialPII. By default only the location and the matching rule are reported. Anyone who can read the report will see the values.")
 	flags.BoolVar(&octolintConfig.PrintPotentialPII, "printPotentialPII", false, "Include the values of suspected personally identifiable information in the report for the "+security.OctoLintPotentialPII+" check. By default only the location and the type of PII are reported. Anyone who can read the report will see the values.")
 	flags.StringVar(&octolintConfig.OutputFile, "outputFile", "", "The path of a file to save the report to. If not set, the report is printed to standard output")
 	flags.IntVar(&octolintConfig.MaxEnvironments, "maxEnvironments", defaults.MaxEnvironments, "Maximum number of environments for the "+organization.OctopusEnvironmentCountCheckName+" check")
