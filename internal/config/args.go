@@ -20,6 +20,10 @@ type OctolintConfig struct {
 	Verbose       bool
 	OutputFile    string
 
+	// PrintPotentialSecrets includes the values of suspected secrets in the report. Off by default, because the
+	// report may be shared or saved to a file.
+	PrintPotentialSecrets bool
+
 	// redirector settings
 	UseRedirector           bool
 	RedirectorHost          string
@@ -82,6 +86,9 @@ type OctolintConfig struct {
 	MaxInsecureK8sTargets                     int
 	MaxDeploymentTasks                        int
 	MaxSha1CertificatesMachines               int
+	MaxPotentialSecretsProjects               int
+	MaxPotentialSecretsTenants                int
+	MaxPotentialSecretsDeploymentLogs         int
 }
 
 type StringSliceArgs []string

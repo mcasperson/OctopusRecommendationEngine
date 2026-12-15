@@ -97,7 +97,9 @@ func octoterraHandler(w http.ResponseWriter, r *http.Request) {
 	extension := filepath.Ext(filename)
 	filenameWithoutExtension := filename[0 : len(filename)-len(extension)]
 
-	commandLineArgs := []string{"-spinner=False", "-configFile", filenameWithoutExtension, "-configPath", filepath.Dir(configFilePath)}
+	// Never return suspected secret values over HTTP. Flags set on the command line take precedence over the
+	// config file built from the request, so a caller cannot turn this on.
+	commandLineArgs := []string{"-spinner=False", "-printPotentialSecrets=false", "-configFile", filenameWithoutExtension, "-configPath", filepath.Dir(configFilePath)}
 
 	if apiKey != "" {
 		commandLineArgs = append(commandLineArgs, "-apiKey", apiKey)

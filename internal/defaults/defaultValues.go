@@ -27,3 +27,6 @@ const MaxInsecureK8sTargets = 100
 const MaxSha1CertificatesMachines = 100
 const MaxDeploymentTasks = 100
 const MaxDefaultStepNameProjects = 100
+const MaxPotentialSecretsProjects = 100
+const MaxPotentialSecretsTenants = 100
+const MaxPotentialSecretsDeploymentLogs = 50
