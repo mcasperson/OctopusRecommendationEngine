@@ -280,39 +280,6 @@ jobs:
         uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-      - name: Login to DockerHub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build and push latest
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: docker/build-push-action@v7
-        with:
-          push: true
-          tags: octopussamples/octolint-linux:latest
-          build-args: Version=${{ steps.determine_version.outputs.semVer }}
-      - name: Build and push versioned image
-        uses: docker/build-push-action@v7
-        with:
-          push: true
-          tags: octopussamples/octolint-linux:${{ steps.determine_version.outputs.semVer }}
-          build-args: Version=${{ steps.determine_version.outputs.semVer }}
-      - name: Build and push latest arm64
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        uses: docker/build-push-action@v7
-        with:
-          push: true
-          platforms: arm64
-          tags: octopussamples/octolint-linux-arm64:latest
-          build-args: Version=${{ steps.determine_version.outputs.semVer }}
-      - name: Build and push versioned image arm64
-        uses: docker/build-push-action@v7
-        with:
-          push: true
-          platforms: arm64
-          tags: octopussamples/octolint-linux-arm64:${{ steps.determine_version.outputs.semVer }}
-          build-args: Version=${{ steps.determine_version.outputs.semVer }}
       - name: Lowercase repository owner
         id: owner
         shell: bash
@@ -373,37 +340,11 @@ jobs:
         uses: gittools/actions/gitversion/execute@v4.7.2
         with:
           configFilePath: GitVersion.yml
-      - name: Login to DockerHub
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: go build -ldflags="-X 'entry.Version=${{ steps.determine_version.outputs.semVer }}'" -o octolint_windows_amd64.exe cmd/cli/octolint.go
         env:
           GOOS: windows
           GOARCH: amd64
           CGO_ENABLED: 0
-      - name: Build and push latest
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        run: |
-          docker build --platform windows/amd64 . -f Dockerfile.windows2019 -t octopussamples/octolint-windows-2019:latest
-          docker push octopussamples/octolint-windows-2019:latest
-      - name: Build and push
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        run: |
-          docker build --platform windows/amd64 . -f Dockerfile.windows2019 -t octopussamples/octolint-windows-2019:${{ steps.determine_version.outputs.semVer }}
-          docker push octopussamples/octolint-windows-2019:${{ steps.determine_version.outputs.semVer }}
-
-      - name: Build and push latest 2022
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        run: |
-          docker build --platform windows/amd64 . -f Dockerfile.windows2022 -t octopussamples/octolint-windows-2022:latest
-          docker push octopussamples/octolint-windows-2022:latest
-      - name: Build and push
-        if: ${{ steps.branch-name.outputs.current_branch == 'main' }}
-        run: |
-          docker build --platform windows/amd64 . -f Dockerfile.windows2022 -t octopussamples/octolint-windows-2022:${{ steps.determine_version.outputs.semVer }}
-          docker push octopussamples/octolint-windows-2022:${{ steps.determine_version.outputs.semVer }}
       - name: Lowercase repository owner
         id: owner
         shell: bash
@@ -440,12 +381,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Create manifest
-        run: >
-          docker run -v $PWD:/build mplatform/manifest-tool 
-          --username=${{ secrets.DOCKERHUB_USERNAME }} 
-          --password=${{ secrets.DOCKERHUB_TOKEN }} 
-          push from-spec /build/manifest-octolint.yaml
       - name: Set GHCR manifest owner
         shell: bash
         run: sed -i "s|ghcr.io/octopussolutionsengineering/|ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/|g" manifest-octolint-ghcr.yaml
