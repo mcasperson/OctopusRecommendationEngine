@@ -102,6 +102,3 @@ require (
 	golang.org/x/text v0.42.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
-
-// TEMPORARY: offline build against the local clone. Remove before committing, then run go mod tidy.
-replace github.com/hoophq/alcatraz => ../alcatraz
