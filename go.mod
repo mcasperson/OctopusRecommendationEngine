@@ -9,6 +9,7 @@ require (
 	github.com/betterleaks/betterleaks/v2 v2.0.0-rc.21
 	github.com/briandowns/spinner v1.23.2
 	github.com/hayageek/threadsafe v1.0.1
+	github.com/hoophq/alcatraz v0.23.0
 	github.com/samber/lo v1.53.0
 	github.com/spf13/viper v1.21.0
 	go.uber.org/zap v1.28.0
@@ -101,3 +102,6 @@ require (
 	golang.org/x/text v0.42.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+// TEMPORARY: offline build against the local clone. Remove before committing, then run go mod tidy.
+replace github.com/hoophq/alcatraz => ../alcatraz

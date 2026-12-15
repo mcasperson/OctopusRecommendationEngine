@@ -24,6 +24,10 @@ type OctolintConfig struct {
 	// report may be shared or saved to a file.
 	PrintPotentialSecrets bool
 
+	// PrintPotentialPII includes the values of suspected PII in the report. Off by default, because the report may
+	// be shared or saved to a file.
+	PrintPotentialPII bool
+
 	// redirector settings
 	UseRedirector           bool
 	RedirectorHost          string
@@ -90,6 +94,11 @@ type OctolintConfig struct {
 	MaxPotentialSecretsTenants                int
 	MaxPotentialSecretsDeploymentLogs         int
 	MaxDebugVariablesProjects                 int
+	MaxPotentialPIIProjects                   int
+	MaxPotentialPIITenants                    int
+	MaxPotentialPIIDeploymentLogs             int
+	PotentialPIIMinScore                      float64
+	PotentialPIIIgnoreTypes                   string
 }
 
 type StringSliceArgs []string

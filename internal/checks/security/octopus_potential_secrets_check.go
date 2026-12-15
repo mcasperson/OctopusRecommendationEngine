@@ -1,39 +1,23 @@
 package security
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tasks"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tenants"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/variables"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
-	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/client_wrapper"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	blconfig "github.com/betterleaks/betterleaks/v2/config"
 	"github.com/betterleaks/betterleaks/v2/scan"
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
-	"golang.org/x/sync/errgroup"
 )
 
 const OctoLintPotentialSecrets = "OctoLintPotentialSecrets"
-
-// maxTaskLogBytes caps how much of a single deployment log is downloaded and scanned, so one very large log
-// can't exhaust memory.
-const maxTaskLogBytes = 20 * 1024 * 1024
-
-// pageSize is the number of tasks requested per API call.
-const pageSize = 100
 
 // secretNamedVariableRegex matches a "Name = Value" fragment when the name contains a word that suggests a
 // credential, and captures the value. The value must be 8 to 250 characters with no whitespace, and must run to
@@ -145,15 +129,6 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 	}
 
 	findings := threadsafe.NewSlice[string]()
-	goroutineErrors := threadsafe.NewSlice[error]()
-
-	// Record an API error. Errors the handler says are safe to ignore (e.g. permissions) are logged and skipped.
-	recordError := func(message string, err error) {
-		zap.L().Error(message+" in check "+o.Id(), zap.Error(err))
-		if !o.errorHandler.ShouldContinue(err) {
-			goroutineErrors.Append(err)
-		}
-	}
 
 	findingsAdder := func(scanner *scan.Scanner) func(string, string) {
 		return func(location string, content string) {
@@ -165,22 +140,30 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 	addVariableFindings := findingsAdder(variableScanner)
 	addLogFindings := findingsAdder(logScanner)
 
-	g, _ := errgroup.WithContext(context.Background())
-	g.SetLimit(max(concurrency, 1))
-
-	o.scanProjectVariables(g, addVariableFindings, recordError)
-	o.scanLibraryVariableSets(g, addVariableFindings, recordError)
-	o.scanTenantVariables(g, addVariableFindings, recordError)
-	o.scanDeploymentLogs(g, addLogFindings, recordError)
-
-	if err := g.Wait(); err != nil {
-		zap.L().Error("Failed to scan for secrets in check "+o.Id(), zap.Error(err))
-		return nil, err
+	walker := spaceTextWalker{
+		client:       o.client,
+		errorHandler: o.errorHandler,
+		config:       o.config,
+		checkID:      o.Id(),
+		limits: spaceTextLimits{
+			maxProjects:       o.config.MaxPotentialSecretsProjects,
+			maxTenants:        o.config.MaxPotentialSecretsTenants,
+			maxDeploymentLogs: o.config.MaxPotentialSecretsDeploymentLogs,
+		},
 	}
 
-	// Treat the first error as the root cause
-	if goroutineErrors.Length() > 0 {
-		return o.errorHandler.HandleError(o.Id(), checks.Security, goroutineErrors.Values()[0])
+	err = walker.walk(concurrency, spaceTextVisitor{
+		// Scanning "name = value" rather than the bare value lets rules that rely on a key name (e.g. "api_key")
+		// match, which they can't when they only see the value.
+		variable: func(location string, name string, value string) {
+			addVariableFindings(location, name+" = "+value)
+		},
+		log: addLogFindings,
+	})
+
+	if err != nil {
+		zap.L().Error("Failed to scan for secrets in check "+o.Id(), zap.Error(err))
+		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 
 	if findings.Length() > 0 {
@@ -202,198 +185,6 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 		"",
 		checks.Ok,
 		checks.Security), nil
-}
-
-func (o OctopusPotentialSecretsCheck) scanProjectVariables(g *errgroup.Group, addFindings func(string, string), recordError func(string, error)) {
-	projects, err := client_wrapper.GetProjectsWithFilter(
-		o.client,
-		o.client.GetSpaceID(),
-		o.config.ExcludeProjectsExcept,
-		o.config.ExcludeProjects,
-		o.config.MaxPotentialSecretsProjects)
-
-	if err != nil {
-		recordError("Failed to get projects", err)
-		return
-	}
-
-	for _, p := range projects {
-		g.Go(func() error {
-			variableSet, err := o.client.Variables.GetAll(p.ID)
-			if err != nil {
-				recordError("Failed to get variables for project "+p.Name, err)
-				return nil
-			}
-
-			for _, v := range variableSet.Variables {
-				o.scanVariable(addFindings, "Project \""+p.Name+"\" variable", v)
-			}
-
-			return nil
-		})
-	}
-}
-
-func (o OctopusPotentialSecretsCheck) scanLibraryVariableSets(g *errgroup.Group, addFindings func(string, string), recordError func(string, error)) {
-	libraryVariableSets, err := client_wrapper.GetVariableLibraryVariableSets(o.client, o.client.GetSpaceID())
-
-	if err != nil {
-		recordError("Failed to get library variable sets", err)
-		return
-	}
-
-	for _, lvs := range libraryVariableSets {
-		g.Go(func() error {
-			variableSet, err := o.client.Variables.GetAll(lvs.ID)
-			if err != nil {
-				recordError("Failed to get variables for library variable set "+lvs.Name, err)
-				return nil
-			}
-
-			for _, v := range variableSet.Variables {
-				o.scanVariable(addFindings, "Library variable set \""+lvs.Name+"\" variable", v)
-			}
-
-			return nil
-		})
-	}
-}
-
-func (o OctopusPotentialSecretsCheck) scanVariable(addFindings func(string, string), location string, v *variables.Variable) {
-	// Octopus never returns the value of a sensitive variable
-	if v.IsSensitive || strings.TrimSpace(v.Value) == "" {
-		return
-	}
-
-	// Scanning "name = value" rather than the bare value lets rules that rely on a key name (e.g. "api_key")
-	// match, which they can't when they only see the value.
-	addFindings(location+" \""+v.Name+"\"", v.Name+" = "+v.Value)
-}
-
-func (o OctopusPotentialSecretsCheck) scanTenantVariables(g *errgroup.Group, addFindings func(string, string), recordError func(string, error)) {
-	allTenants, err := client_wrapper.GetTenants(o.config.MaxPotentialSecretsTenants, o.client, o.client.GetSpaceID())
-
-	if err != nil {
-		recordError("Failed to get tenants", err)
-		return
-	}
-
-	scanValue := func(location string, name string, value core.PropertyValue) {
-		if value.IsSensitive || strings.TrimSpace(value.Value) == "" {
-			return
-		}
-		addFindings(location, name+" = "+value.Value)
-	}
-
-	for _, t := range allTenants {
-		g.Go(func() error {
-			commonVariables, err := tenants.GetCommonVariables(o.client, variables.GetTenantCommonVariablesQuery{
-				TenantID: t.ID,
-				SpaceID:  o.client.GetSpaceID(),
-			})
-			if err != nil {
-				recordError("Failed to get common variables for tenant "+t.Name, err)
-				return nil
-			}
-
-			for _, v := range commonVariables.Variables {
-				scanValue(
-					"Tenant \""+t.Name+"\" library variable set \""+v.LibraryVariableSetName+"\" variable \""+v.Template.Name+"\"",
-					v.Template.Name,
-					v.Value)
-			}
-
-			projectVariables, err := tenants.GetProjectVariables(o.client, variables.GetTenantProjectVariablesQuery{
-				TenantID: t.ID,
-				SpaceID:  o.client.GetSpaceID(),
-			})
-			if err != nil {
-				recordError("Failed to get project variables for tenant "+t.Name, err)
-				return nil
-			}
-
-			for _, v := range projectVariables.Variables {
-				scanValue(
-					"Tenant \""+t.Name+"\" project \""+v.ProjectName+"\" variable \""+v.Template.Name+"\"",
-					v.Template.Name,
-					v.Value)
-			}
-
-			return nil
-		})
-	}
-}
-
-// scanDeploymentLogs scans the raw logs of the most recent deployments. Octopus masks the values of sensitive
-// variables in logs, so a secret found here was printed by a script or tool, or never stored as a sensitive variable.
-func (o OctopusPotentialSecretsCheck) scanDeploymentLogs(g *errgroup.Group, addFindings func(string, string), recordError func(string, error)) {
-	limit := o.config.MaxPotentialSecretsDeploymentLogs
-
-	for skip := 0; limit == 0 || skip < limit; skip += pageSize {
-		take := pageSize
-		if limit != 0 {
-			take = min(pageSize, limit-skip)
-		}
-
-		// The tasks endpoint is not space scoped, so without the Spaces filter it returns tasks from every space
-		page, err := o.client.Tasks.Get(tasks.TasksQuery{
-			Name:   "Deploy",
-			Spaces: []string{o.client.GetSpaceID()},
-			Skip:   skip,
-			Take:   take,
-		})
-
-		if err != nil {
-			recordError("Failed to get deployment tasks", err)
-			return
-		}
-
-		for _, task := range page.Items {
-			g.Go(func() error {
-				log, err := o.getRawTaskLog(task)
-				if err != nil {
-					recordError("Failed to get the log for task "+task.GetID(), err)
-					return nil
-				}
-
-				addFindings("Deployment log for "+task.GetID()+" ("+task.Description+")", log)
-				return nil
-			})
-		}
-
-		if len(page.Items) < take {
-			return
-		}
-	}
-}
-
-func (o OctopusPotentialSecretsCheck) getRawTaskLog(task *tasks.Task) (string, error) {
-	rawLink, ok := task.GetLinks()["Raw"]
-	if !ok || rawLink == "" {
-		rawLink = "/api/" + o.client.GetSpaceID() + "/tasks/" + task.GetID() + "/raw"
-	}
-
-	req, err := http.NewRequest(http.MethodGet, rawLink, nil)
-	if err != nil {
-		return "", err
-	}
-
-	resp, err := o.client.HttpSession().DoRawRequest(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("unexpected status %d when getting the log for task %s", resp.StatusCode, task.GetID())
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxTaskLogBytes))
-	if err != nil {
-		return "", err
-	}
-
-	return string(body), nil
 }
 
 // scanForSecrets returns one message per secret found in content. Messages identify where the secret is and which

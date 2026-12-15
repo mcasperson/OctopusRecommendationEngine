@@ -48,6 +48,7 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		security.NewOctopusInsecureSubscriptionsCheck(o.client, config, o.errorHandler),
 		security.NewOctopusSha1CertificatesCheck(o.client, config, o.errorHandler),
 		security.NewOctopusPotentialSecretsCheck(o.client, config, o.errorHandler),
+		security.NewOctopusPotentialPIICheck(o.client, config, o.errorHandler),
 		security.NewOctopusDebugVariablesCheck(o.client, config, o.errorHandler),
 		security.NewOctopusWebPortalSecurityCheck(o.client, config, o.errorHandler),
 		security.NewOctopusStaticCloudCredentialsCheck(o.client, config, o.errorHandler),

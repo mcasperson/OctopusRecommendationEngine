@@ -31,3 +31,11 @@ const MaxPotentialSecretsProjects = 100
 const MaxPotentialSecretsTenants = 100
 const MaxPotentialSecretsDeploymentLogs = 50
 const MaxDebugVariablesProjects = 100
+const MaxPotentialPIIProjects = 100
+const MaxPotentialPIITenants = 100
+const MaxPotentialPIIDeploymentLogs = 50
+
+// PotentialPIIMinScore and PotentialPIIIgnoreTypes match the defaults of the alcatraz CLI's hook command. Dates,
+// URLs and IP addresses are everywhere in deployment configuration and logs, so reporting them is noise.
+const PotentialPIIMinScore = 0.5
+const PotentialPIIIgnoreTypes = "DATE_TIME,URL,IP_ADDRESS"
