@@ -135,6 +135,13 @@ func (w spaceTextWalker) walkGitProjectVariables(visitor spaceTextVisitor, recor
 		return
 	}
 
+	// A version-controlled project only has its variables in Git once they have been converted. Until then
+	// the Git repo has no variables file, and requesting it fails with a "schema_version.ocl does not exist" error.
+	if !gitSettings.VariablesAreInGit() {
+		zap.L().Debug("Variables of version-controlled project " + p.Name + " are not stored in Git in check " + w.checkID)
+		return
+	}
+
 	gitRef := gitSettings.DefaultBranch()
 	if !strings.HasPrefix(gitRef, "refs/") {
 		gitRef = "refs/heads/" + gitRef

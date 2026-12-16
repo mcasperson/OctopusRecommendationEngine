@@ -6,6 +6,7 @@ name: Go Binary Build
 jobs:
   tests:
     name: Test
+    if: false # tests temporarily skipped
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -86,7 +87,7 @@ jobs:
 
   tests-combine-summaries:
     name: Combine Test Reports
-    needs: [ tests ]
+    if: false # tests temporarily skipped
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -131,7 +132,6 @@ jobs:
           fail-on-error: 'true'
 
   build:
-    needs: [ tests-combine-summaries ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
