@@ -12,7 +12,6 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/exp/slices"
 	"net/url"
-	"strings"
 	"time"
 )
 
@@ -54,7 +53,7 @@ func (o OctopusUnrotatedAccountsCheck) Execute(concurrency int) (checks.OctopusC
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 
-	uneditedAccounts := []string{}
+	uneditedAccounts := []checks.OctopusCheckFinding{}
 	for i, m := range allAccounts {
 
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(allAccounts))*100) + "% complete")
@@ -85,14 +84,21 @@ func (o OctopusUnrotatedAccountsCheck) Execute(concurrency int) (checks.OctopusC
 		}
 
 		if !recentEdit {
-			uneditedAccounts = append(uneditedAccounts, m.GetName())
+			uneditedAccounts = append(uneditedAccounts, checks.OctopusCheckFinding{
+				SourceID:          m.GetID(),
+				SourceDescription: m.GetName(),
+				Type:              "unrotated-account",
+			})
 		}
 
 	}
 
 	if len(uneditedAccounts) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following accounts have not been updated in 90 days:\n"+strings.Join(uneditedAccounts, "\n"),
+		checks.SortFindings(uneditedAccounts)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following accounts have not been updated in 90 days",
+			uneditedAccounts,
 			o.Id(),
 			"",
 			checks.Warning,

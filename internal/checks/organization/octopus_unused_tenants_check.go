@@ -12,7 +12,6 @@ import (
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
-	"strings"
 	"time"
 )
 
@@ -56,7 +55,7 @@ func (o OctopusUnusedTenantsCheck) Execute(concurrency int) (checks.OctopusCheck
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	unusedTenants := threadsafe.NewSlice[string]()
+	unusedTenants := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, tenant := range tenants {
@@ -92,7 +91,11 @@ func (o OctopusUnusedTenantsCheck) Execute(concurrency int) (checks.OctopusCheck
 			}
 
 			if !tenantHasTask {
-				unusedTenants.Append(tenant.Name)
+				unusedTenants.Append(checks.OctopusCheckFinding{
+					SourceID:          tenant.ID,
+					SourceDescription: tenant.Name,
+					Type:              "unused-tenant",
+				})
 			}
 
 			return nil
@@ -111,8 +114,12 @@ func (o OctopusUnusedTenantsCheck) Execute(concurrency int) (checks.OctopusCheck
 	daysString := fmt.Sprintf("%d", o.config.MaxDaysSinceLastTask)
 
 	if unusedTenants.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following tenants have not had any tasks in "+daysString+" days:\n"+strings.Join(unusedTenants.Values(), "\n"),
+		findings := unusedTenants.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following tenants have not had any tasks in "+daysString+" days",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

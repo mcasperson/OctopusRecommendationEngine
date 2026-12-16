@@ -136,17 +136,22 @@ func (o *OctopusUnusedVariablesCheck) Execute(concurrency int) (checks.OctopusCh
 	}
 
 	if len(unusedVars) > 0 {
-		messages := []string{}
+		findings := []checks.OctopusCheckFinding{}
 		for p, variables := range unusedVars {
-			if len(variables) != 0 {
-				for _, variable := range variables {
-					messages = append(messages, p.Name+": "+variable.Name)
-				}
+			for _, variable := range variables {
+				findings = append(findings, checks.OctopusCheckFinding{
+					SourceID:          p.ID,
+					SourceDescription: p.Name,
+					Type:              "unused-variable",
+					Value:             variable.Name,
+				})
 			}
 		}
+		checks.SortFindings(findings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following variables may be unused (note there are edge cases that may use these variables that can't be detected, so double check these before deleting them): \n"+strings.Join(messages, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following variables may be unused (note there are edge cases that may use these variables that can't be detected, so double check these before deleting them)",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

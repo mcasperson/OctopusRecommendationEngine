@@ -48,14 +48,22 @@ type OctopusCheckFinding struct {
 	// SourceDescription describes where the problem was found, e.g. `Project "Web" variable "Db.Password"` or
 	// "Deployment log for ServerTasks-1 (Deploy Web release 1.0.0 to Dev)".
 	SourceDescription string `json:"sourceDescription"`
+	// DestinationID is the ID of a second Octopus resource the problem relates the source to, e.g. the project
+	// that a duplicated variable is also defined in. It is empty for findings that involve a single resource.
+	DestinationID string `json:"destinationId,omitempty"`
+	// DestinationDescription describes the second resource, e.g. `Orders/MONGO_DB_HOSTNAME`.
+	DestinationDescription string `json:"destinationDescription,omitempty"`
 	// Type is what was found, e.g. "aws-access-token" or "EMAIL_ADDRESS".
 	Type string `json:"type"`
 	// Lines are all the 1-based lines of the source the problem was found on. It is empty for single line
 	// sources, such as variable values.
 	Lines []int `json:"lines,omitempty"`
-	// Value is the problem value itself, e.g. the suspected secret. It is only set when the user has asked for
-	// values to be included in the report.
+	// Value is the problem value itself, e.g. an invalid target role, or a suspected secret. Checks that find
+	// sensitive values only set it when the user has asked for values to be included in the report.
 	Value string `json:"value,omitempty"`
+	// Details explains this particular finding when the type and value aren't enough, e.g. why a setting is
+	// insecure, or how long a deployment was queued.
+	Details string `json:"details,omitempty"`
 }
 
 // maxTextLines is how many line numbers String lists before summarizing the rest, e.g. "lines 1, 2, 3, 4, 5 and
@@ -87,9 +95,17 @@ func (f OctopusCheckFinding) String() string {
 		text += ")"
 	}
 
+	if f.DestinationDescription != "" {
+		text += " -> " + f.DestinationDescription
+	}
+
 	if f.Value != "" {
 		// Quoting keeps each finding on one line, even if the value contains line breaks
 		text += " " + strconv.Quote(f.Value)
+	}
+
+	if f.Details != "" {
+		text += " - " + f.Details
 	}
 
 	return text
@@ -187,6 +203,9 @@ func SortFindings(findings []OctopusCheckFinding) {
 		}
 		if firstLine(a) != firstLine(b) {
 			return firstLine(a) < firstLine(b)
+		}
+		if a.DestinationDescription != b.DestinationDescription {
+			return a.DestinationDescription < b.DestinationDescription
 		}
 		return a.Value < b.Value
 	})

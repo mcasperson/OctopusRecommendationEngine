@@ -81,7 +81,7 @@ func (o OctopusInvalidVariableNameCheck) Execute(concurrency int) (checks.Octopu
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	messages := threadsafe.NewSlice[string]()
+	findings := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, p := range projects {
@@ -107,7 +107,12 @@ func (o OctopusInvalidVariableNameCheck) Execute(concurrency int) (checks.Octopu
 				}
 
 				if !regex.Match([]byte(v.Name)) {
-					messages.Append(p.Name + ": " + v.Name)
+					findings.Append(checks.OctopusCheckFinding{
+						SourceID:          p.ID,
+						SourceDescription: "Project \"" + p.Name + "\"",
+						Type:              "invalid-variable-name",
+						Value:             v.Name,
+					})
 				}
 
 			}
@@ -125,10 +130,13 @@ func (o OctopusInvalidVariableNameCheck) Execute(concurrency int) (checks.Octopu
 		return o.errorHandler.HandleError(o.Id(), checks.Naming, goroutineErrors.Values()[0])
 	}
 
-	if messages.Length() > 0 {
+	if findings.Length() > 0 {
+		allFindings := findings.Values()
+		checks.SortFindings(allFindings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following variables do not match the regex "+o.config.VariableNameRegex+":\n"+strings.Join(messages.Values(), "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following variables do not match the regex "+o.config.VariableNameRegex,
+			allFindings,
 			o.Id(),
 			"",
 			checks.Warning,

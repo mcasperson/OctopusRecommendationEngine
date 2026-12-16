@@ -14,7 +14,6 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/exp/slices"
 	"golang.org/x/sync/errgroup"
-	"strings"
 )
 
 const OctoLintProjectDefaultStepNames = "OctoLintProjectDefaultStepNames"
@@ -63,7 +62,7 @@ func (o OctopusProjectDefaultStepNames) Execute(concurrency int) (checks.Octopus
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	actionsWithDefaultNames := threadsafe.NewSlice[string]()
+	actionsWithDefaultNames := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, p := range projects {
@@ -89,7 +88,12 @@ func (o OctopusProjectDefaultStepNames) Execute(concurrency int) (checks.Octopus
 			for _, s := range deploymentProcess.Steps {
 				for _, a := range s.Actions {
 					if slices.Index(checks.DefaultStepNames, a.Name) != -1 {
-						actionsWithDefaultNames.Append(p.Name + "/" + a.Name)
+						actionsWithDefaultNames.Append(checks.OctopusCheckFinding{
+							SourceID:          p.ID,
+							SourceDescription: "Project \"" + p.Name + "\"",
+							Type:              "default-step-name",
+							Value:             a.Name,
+						})
 					}
 				}
 			}
@@ -108,8 +112,11 @@ func (o OctopusProjectDefaultStepNames) Execute(concurrency int) (checks.Octopus
 	}
 
 	if actionsWithDefaultNames.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following project actions use the default step names:\n"+strings.Join(actionsWithDefaultNames.Values(), "\n"),
+		findings := actionsWithDefaultNames.Values()
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following project actions use the default step names",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

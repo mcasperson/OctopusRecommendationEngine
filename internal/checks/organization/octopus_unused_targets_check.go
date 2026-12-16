@@ -59,7 +59,7 @@ func (o OctopusUnusedTargetsCheck) Execute(concurrency int) (checks.OctopusCheck
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	unusedMachines := threadsafe.NewSlice[string]()
+	unusedMachines := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	linksTemplate := regexp.MustCompile(`\{.+\}`)
@@ -90,7 +90,11 @@ func (o OctopusUnusedTargetsCheck) Execute(concurrency int) (checks.OctopusCheck
 			}
 
 			if !recentTask {
-				unusedMachines.Append(m.Name)
+				unusedMachines.Append(checks.OctopusCheckFinding{
+					SourceID:          m.ID,
+					SourceDescription: m.Name,
+					Type:              "unused-target",
+				})
 			}
 
 			return nil
@@ -107,8 +111,12 @@ func (o OctopusUnusedTargetsCheck) Execute(concurrency int) (checks.OctopusCheck
 	}
 
 	if unusedMachines.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following targets have not performed a deployment in 30 days:\n"+strings.Join(unusedMachines.Values(), "\n"),
+		findings := unusedMachines.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following targets have not performed a deployment in 30 days",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

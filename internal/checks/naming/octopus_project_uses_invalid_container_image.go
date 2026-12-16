@@ -80,7 +80,7 @@ func (o OctopusProjectContainerImageRegex) Execute(concurrency int) (checks.Octo
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	actionsWithInvalidImages := threadsafe.NewSlice[string]()
+	actionsWithInvalidImages := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, p := range projects {
@@ -112,7 +112,12 @@ func (o OctopusProjectContainerImageRegex) Execute(concurrency int) (checks.Octo
 					}
 
 					if !regex.Match([]byte(a.Container.Image)) {
-						actionsWithInvalidImages.Append(p.Name + "/" + a.Name + ": " + a.Container.Image)
+						actionsWithInvalidImages.Append(checks.OctopusCheckFinding{
+							SourceID:          p.ID,
+							SourceDescription: "Project \"" + p.Name + "\" step \"" + a.Name + "\"",
+							Type:              "invalid-container-image",
+							Value:             a.Container.Image,
+						})
 					}
 				}
 			}
@@ -132,8 +137,11 @@ func (o OctopusProjectContainerImageRegex) Execute(concurrency int) (checks.Octo
 	}
 
 	if actionsWithInvalidImages.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following project actions do not match the regex "+o.config.ContainerImageRegex+":\n"+strings.Join(actionsWithInvalidImages.Values(), "\n"),
+		findings := actionsWithInvalidImages.Values()
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following project actions do not match the regex "+o.config.ContainerImageRegex,
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

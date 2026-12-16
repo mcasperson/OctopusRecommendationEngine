@@ -34,7 +34,8 @@ func TestStaticCloudCredentialFinding(t *testing.T) {
 		{accountType: ""},
 	} {
 		t.Run(tc.accountType, func(t *testing.T) {
-			message, severity, ok := staticCloudCredentialFinding("Production", tc.accountType)
+			finding, severity, ok := staticCloudCredentialFinding("Accounts-1", "Production", tc.accountType)
+			message := finding.String()
 
 			if tc.expected == "" {
 				if ok {
@@ -46,8 +47,11 @@ func TestStaticCloudCredentialFinding(t *testing.T) {
 			if !ok {
 				t.Fatalf("expected a finding containing %q, got none", tc.expected)
 			}
-			if !strings.HasPrefix(message, "\"Production\" ") || !strings.Contains(message, tc.expected) {
+			if !strings.HasPrefix(message, "Production: static-cloud-credential ") || !strings.Contains(message, tc.expected) {
 				t.Fatalf("expected a message naming the account and containing %q, got %q", tc.expected, message)
+			}
+			if finding.SourceID != "Accounts-1" || finding.Value != tc.accountType {
+				t.Fatalf("expected the account ID and account type in separate fields, got %+v", finding)
 			}
 			if severity != tc.severity {
 				t.Fatalf("expected severity %d, got %d", tc.severity, severity)
@@ -72,7 +76,7 @@ func TestStaticCloudCredentialsAccountDecoding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, severity, ok := staticCloudCredentialFinding(account.GetName(), string(account.GetAccountType()))
+	_, severity, ok := staticCloudCredentialFinding(account.GetID(), account.GetName(), string(account.GetAccountType()))
 	if !ok || severity != checks.Warning {
 		t.Fatalf("expected the decoded account to be reported as a warning, got name %q type %q", account.GetName(), account.GetAccountType())
 	}

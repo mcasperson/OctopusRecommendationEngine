@@ -3,7 +3,6 @@ package security
 import (
 	"context"
 	"errors"
-	"sort"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
@@ -56,7 +55,7 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 		zap.L().Debug("Ended check " + o.Id())
 	}()
 
-	findings := threadsafe.NewSlice[string]()
+	findings := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	// Record an API error. Errors the handler says are safe to ignore (e.g. permissions) are logged and skipped.
@@ -79,8 +78,8 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 			}
 
 			for _, v := range variableSet.Variables {
-				if message, ok := debugVariableFinding(location, v); ok {
-					findings.Append(message)
+				if finding, ok := debugVariableFinding(ownerID, location, v); ok {
+					findings.Append(finding)
 				}
 			}
 
@@ -124,13 +123,14 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 	}
 
 	if findings.Length() > 0 {
-		messages := findings.Values()
-		sort.Strings(messages)
+		allFindings := findings.Values()
+		checks.SortFindings(allFindings)
 
-		return checks.NewOctopusCheckResultImpl(
+		return checks.NewOctopusCheckResultWithFindings(
 			"The following variables write every variable into the deployment or runbook log, which can expose "+
 				"values such as connection strings stored as plain variables. Remove them once you have finished "+
-				"troubleshooting:\n"+strings.Join(messages, "\n"),
+				"troubleshooting",
+			allFindings,
 			o.Id(),
 			"",
 			checks.Warning,
@@ -145,29 +145,35 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 		checks.Security), nil
 }
 
-// debugVariableFinding returns a message if v turns on debug variable logging. A value that is an Octopus expression
+// debugVariableFinding returns a finding if v turns on debug variable logging. A value that is an Octopus expression
 // (e.g. "#{DebugMode}") is reported too, because it could evaluate to true.
-func debugVariableFinding(location string, v *variables.Variable) (string, bool) {
+func debugVariableFinding(ownerID string, location string, v *variables.Variable) (checks.OctopusCheckFinding, bool) {
 	if v == nil || !isDebugVariable(v.Name) {
-		return "", false
+		return checks.OctopusCheckFinding{}, false
 	}
 
 	value := strings.TrimSpace(v.Value)
 	isExpression := strings.Contains(value, "#{")
 
 	if !strings.EqualFold(value, "true") && !isExpression {
-		return "", false
+		return checks.OctopusCheckFinding{}, false
 	}
 
-	message := location + ": " + v.Name
+	notes := []string{}
 	if isExpression {
-		message += " (set by an expression that may evaluate to true)"
+		notes = append(notes, "set by an expression that may evaluate to true")
 	}
 	if !v.Scope.IsEmpty() {
-		message += " (scoped)"
+		notes = append(notes, "scoped")
 	}
 
-	return message, true
+	return checks.OctopusCheckFinding{
+		SourceID:          ownerID,
+		SourceDescription: location,
+		Type:              "debug-variable-enabled",
+		Value:             v.Name,
+		Details:           strings.Join(notes, "; "),
+	}, true
 }
 
 // isDebugVariable reports whether name is one of the debug variables. Octopus variable names are not case-sensitive.

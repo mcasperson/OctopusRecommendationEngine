@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
-	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
@@ -29,6 +27,7 @@ type OctopusSha1CertificatesCheck struct {
 }
 
 type Sha1CertificateResult struct {
+	ID   string
 	Name string
 	Type string // "Target", "Worker", or "Global"
 }
@@ -102,13 +101,14 @@ func hasSha1Certificate(ep machines.IEndpoint) bool {
 func addSha1FromMachines[T any](
 	results *[]Sha1CertificateResult,
 	items []T,
+	getID func(T) string,
 	getName func(T) string,
 	getEndpoint func(T) machines.IEndpoint,
 	typ string,
 ) {
 	for _, item := range items {
 		if hasSha1Certificate(getEndpoint(item)) {
-			*results = append(*results, Sha1CertificateResult{Name: getName(item), Type: typ})
+			*results = append(*results, Sha1CertificateResult{ID: getID(item), Name: getName(item), Type: typ})
 		}
 	}
 }
@@ -131,7 +131,7 @@ func (o OctopusSha1CertificatesCheck) Execute(concurrency int) (checks.OctopusCh
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 	if cert != nil && cert.SignatureAlgorithm == sha1Alg {
-		results = append(results, Sha1CertificateResult{Name: cert.Name, Type: "Global"})
+		results = append(results, Sha1CertificateResult{ID: cert.ID, Name: cert.Name, Type: "Global"})
 	}
 
 	// Check deployment targets
@@ -140,6 +140,7 @@ func (o OctopusSha1CertificatesCheck) Execute(concurrency int) (checks.OctopusCh
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 	addSha1FromMachines(&results, targets,
+		func(m *machines.DeploymentTarget) string { return m.ID },
 		func(m *machines.DeploymentTarget) string { return m.Name },
 		func(m *machines.DeploymentTarget) machines.IEndpoint { return m.Endpoint },
 		"Target",
@@ -151,6 +152,7 @@ func (o OctopusSha1CertificatesCheck) Execute(concurrency int) (checks.OctopusCh
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 	addSha1FromMachines(&results, workers,
+		func(w *machines.Worker) string { return w.ID },
 		func(w *machines.Worker) string { return w.Name },
 		func(w *machines.Worker) machines.IEndpoint { return w.Endpoint },
 		"Worker",
@@ -158,21 +160,21 @@ func (o OctopusSha1CertificatesCheck) Execute(concurrency int) (checks.OctopusCh
 
 	// Provide results
 	if len(results) > 0 {
-		// Sort by Type then Name for stable output
-		sort.Slice(results, func(i, j int) bool {
-			if results[i].Type == results[j].Type {
-				return results[i].Name < results[j].Name
-			}
-			return results[i].Type < results[j].Type
-		})
+		resourceKinds := map[string]string{"Global": "Server certificate", "Target": "Target", "Worker": "Worker"}
 
-		lines := make([]string, len(results))
+		findings := make([]checks.OctopusCheckFinding, len(results))
 		for i, m := range results {
-			lines[i] = fmt.Sprintf("%s: %s", m.Type, m.Name)
+			findings[i] = checks.OctopusCheckFinding{
+				SourceID:          m.ID,
+				SourceDescription: resourceKinds[m.Type] + " \"" + m.Name + "\"",
+				Type:              "sha1-certificate",
+			}
 		}
+		checks.SortFindings(findings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following resources use a SHA1 certificate:\n"+strings.Join(lines, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following resources use a SHA1 certificate",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

@@ -65,25 +65,27 @@ func (o OctopusInvalidTargetRole) Execute(concurrency int) (checks.OctopusCheckR
 		return o.errorHandler.HandleError(o.Id(), checks.Naming, err)
 	}
 
-	responses := []string{}
+	findings := []checks.OctopusCheckFinding{}
 	for i, m := range allMachines {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(allMachines))*100) + "% complete")
 
-		invalidRoles := []string{}
 		for _, r := range m.Roles {
 			if !regex.Match([]byte(r)) {
-				invalidRoles = append(invalidRoles, r)
+				findings = append(findings, checks.OctopusCheckFinding{
+					SourceID:          m.ID,
+					SourceDescription: m.Name,
+					Type:              "invalid-target-role",
+					Value:             r,
+				})
 			}
-		}
-
-		if len(invalidRoles) != 0 {
-			responses = append(responses, m.Name+" - "+strings.Join(invalidRoles, ","))
 		}
 	}
 
-	if len(responses) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following target roles do not match the regex "+o.config.TargetRoleRegex+":\n"+strings.Join(responses, "\n"),
+	if len(findings) > 0 {
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following target roles do not match the regex "+o.config.TargetRoleRegex,
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

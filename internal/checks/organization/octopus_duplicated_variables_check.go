@@ -149,13 +149,22 @@ OuterLoop:
 	}
 
 	if len(duplicateVars) > 0 {
-		messages := []string{}
+		findings := []checks.OctopusCheckFinding{}
 		for _, variable := range duplicateVars {
-			messages = append(messages, variable.project1.Name+"/"+variable.variable1.Name+" == "+variable.project2.Name+"/"+variable.variable2.Name)
+			findings = append(findings, checks.OctopusCheckFinding{
+				SourceID:          variable.project1.ID,
+				SourceDescription: variable.project1.Name + "/" + variable.variable1.Name,
+				// The variable in the other project with the same value
+				DestinationID:          variable.project2.ID,
+				DestinationDescription: variable.project2.Name + "/" + variable.variable2.Name,
+				Type:                   "duplicated-variable",
+			})
 		}
+		checks.SortFindings(findings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following variables are duplicated between projects. Consider moving these into library variable sets:\n"+strings.Join(messages, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following variables are duplicated between projects. Consider moving these into library variable sets",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

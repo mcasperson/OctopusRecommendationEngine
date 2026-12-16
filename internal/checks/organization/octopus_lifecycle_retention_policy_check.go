@@ -8,7 +8,6 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"go.uber.org/zap"
-	"strings"
 )
 
 type OctopusLifecycleRetentionPolicyCheck struct {
@@ -42,7 +41,7 @@ func (o OctopusLifecycleRetentionPolicyCheck) Execute(concurrency int) (checks.O
 		return o.errorHandler.HandleError(o.Id(), checks.Organization, err)
 	}
 
-	keepsForever := []string{}
+	keepsForever := []checks.OctopusCheckFinding{}
 	for i, l := range lifecycles {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(lifecycles))*100) + "% complete")
 
@@ -58,13 +57,20 @@ func (o OctopusLifecycleRetentionPolicyCheck) Execute(concurrency int) (checks.O
 		lifecycleKeepsForever := l.ReleaseRetentionPolicy.ShouldKeepForever || l.TentacleRetentionPolicy.ShouldKeepForever
 
 		if lifecycleKeepsForever || phaseKeepsForever {
-			keepsForever = append(keepsForever, l.Name)
+			keepsForever = append(keepsForever, checks.OctopusCheckFinding{
+				SourceID:          l.ID,
+				SourceDescription: l.Name,
+				Type:              "retention-policy-keeps-forever",
+			})
 		}
 	}
 
 	if len(keepsForever) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following lifecycles have retention policies that keep releases or files forever:\n"+strings.Join(keepsForever, "\n"),
+		checks.SortFindings(keepsForever)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following lifecycles have retention policies that keep releases or files forever",
+			keepsForever,
 			o.Id(),
 			"",
 			checks.Warning,

@@ -45,19 +45,27 @@ func (o OctopusInsecureSubscriptionsCheck) Execute(concurrency int) (checks.Octo
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 
-	insecureItems := []string{}
+	insecureItems := []checks.OctopusCheckFinding{}
 	for i, m := range collection.Items {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(collection.Items))*100) + "% complete")
 
 		if m.EventNotificationSubscription != nil && strings.HasPrefix(m.EventNotificationSubscription.WebhookURI, "http://") {
-			insecureItems = append(insecureItems, m.Name)
+			// The URL is not reported, because webhook URLs often contain a token
+			insecureItems = append(insecureItems, checks.OctopusCheckFinding{
+				SourceID:          m.Id,
+				SourceDescription: m.Name,
+				Type:              "insecure-webhook-url",
+			})
 		}
 
 	}
 
 	if len(insecureItems) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following subscriptions use an insecure HTTP webhook URL:\n"+strings.Join(insecureItems, "\n"),
+		checks.SortFindings(insecureItems)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following subscriptions use an insecure HTTP webhook URL",
+			insecureItems,
 			o.Id(),
 			"",
 			checks.Warning,
@@ -73,6 +81,7 @@ func (o OctopusInsecureSubscriptionsCheck) Execute(concurrency int) (checks.Octo
 }
 
 type OctopusSubscription struct {
+	Id                            string
 	Name                          string
 	EventNotificationSubscription *OctopusEventNotificationSubscription
 }

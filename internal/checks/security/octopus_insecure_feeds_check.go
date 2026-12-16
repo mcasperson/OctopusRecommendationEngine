@@ -43,57 +43,60 @@ func (o OctopusInsecureFeedsCheck) Execute(concurrency int) (checks.OctopusCheck
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 
-	insecureFeeds := []string{}
+	insecureFeeds := []checks.OctopusCheckFinding{}
 	for i, m := range targets {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(targets))*100) + "% complete")
 
 		if m.GetFeedType() == "ArtifactoryGeneric" {
 			typedFeed := m.(*feeds.ArtifactoryGenericFeed)
 			if strings.HasPrefix(typedFeed.FeedURI, "http://") {
-				insecureFeeds = append(insecureFeeds, m.GetName())
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
 			}
 		}
 
 		if m.GetFeedType() == "NuGet" {
 			typedFeed := m.(*feeds.NuGetFeed)
 			if strings.HasPrefix(typedFeed.FeedURI, "http://") {
-				insecureFeeds = append(insecureFeeds, m.GetName())
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
 			}
 		}
 
 		if m.GetFeedType() == "Maven" {
 			typedFeed := m.(*feeds.MavenFeed)
 			if strings.HasPrefix(typedFeed.FeedURI, "http://") {
-				insecureFeeds = append(insecureFeeds, m.GetName())
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
 			}
 		}
 
 		if m.GetFeedType() == "Helm" {
 			typedFeed := m.(*feeds.HelmFeed)
 			if strings.HasPrefix(typedFeed.FeedURI, "http://") {
-				insecureFeeds = append(insecureFeeds, m.GetName())
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
 			}
 		}
 
 		if m.GetFeedType() == "GitHub" {
 			typedFeed := m.(*feeds.GitHubRepositoryFeed)
 			if strings.HasPrefix(typedFeed.FeedURI, "http://") {
-				insecureFeeds = append(insecureFeeds, m.GetName())
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
 			}
 		}
 
 		if m.GetFeedType() == "Docker" {
 			typedFeed := m.(*feeds.DockerContainerRegistry)
 			if strings.HasPrefix(typedFeed.FeedURI, "http://") {
-				insecureFeeds = append(insecureFeeds, m.GetName())
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
 			}
 		}
 
 	}
 
 	if len(insecureFeeds) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following feeds use an insecure HTTP endpoint:\n"+strings.Join(insecureFeeds, "\n"),
+		checks.SortFindings(insecureFeeds)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following feeds use an insecure HTTP endpoint",
+			insecureFeeds,
 			o.Id(),
 			"",
 			checks.Warning,
@@ -106,4 +109,13 @@ func (o OctopusInsecureFeedsCheck) Execute(concurrency int) (checks.OctopusCheck
 		"",
 		checks.Ok,
 		checks.Security), nil
+}
+
+func insecureFeedFinding(id string, name string, uri string) checks.OctopusCheckFinding {
+	return checks.OctopusCheckFinding{
+		SourceID:          id,
+		SourceDescription: name,
+		Type:              "insecure-feed",
+		Value:             uri,
+	}
 }

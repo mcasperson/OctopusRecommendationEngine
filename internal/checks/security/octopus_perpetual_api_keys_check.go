@@ -10,7 +10,6 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"go.uber.org/zap"
 	"regexp"
-	"strings"
 	"time"
 )
 
@@ -20,6 +19,7 @@ type APIKeyKey struct {
 
 // APIKey is used because the go client_wrapper has an invalid APIKey value that prevents the usual functions for querying users keys
 type APIKey struct {
+	Id      string     `json:"Id,omitempty"`
 	APIKey  APIKeyKey  `json:"ApiKey,omitempty"`
 	Expires *time.Time `json:"Expires,omitempty"`
 }
@@ -57,7 +57,7 @@ func (o OctopusPerpetualApiKeysCheck) Execute(concurrency int) (checks.OctopusCh
 	}
 
 	linksTemplate := regexp.MustCompile(`\{.+\}`)
-	perpetualApiKeys := []string{}
+	perpetualApiKeys := []checks.OctopusCheckFinding{}
 	for i, u := range users {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(users))*100) + "% complete")
 
@@ -73,14 +73,23 @@ func (o OctopusPerpetualApiKeysCheck) Execute(concurrency int) (checks.OctopusCh
 
 		for _, k := range keys.Items {
 			if k.Expires == nil && k.APIKey.Hint != nil && u.Username != "guest" {
-				perpetualApiKeys = append(perpetualApiKeys, *k.APIKey.Hint+"... ("+u.Username+")")
+				// The hint is the start of the key that Octopus displays to identify it; the key itself is never reported
+				perpetualApiKeys = append(perpetualApiKeys, checks.OctopusCheckFinding{
+					SourceID:          k.Id,
+					SourceDescription: u.Username,
+					Type:              "perpetual-api-key",
+					Details:           "Key starting " + *k.APIKey.Hint + "...",
+				})
 			}
 		}
 	}
 
 	if len(perpetualApiKeys) != 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following API keys do not expire:\n"+strings.Join(perpetualApiKeys, "\n"),
+		checks.SortFindings(perpetualApiKeys)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following API keys do not expire",
+			perpetualApiKeys,
 			o.Id(),
 			"",
 			checks.Warning,

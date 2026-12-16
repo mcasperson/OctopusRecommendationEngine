@@ -74,18 +74,25 @@ func (o OctopusProjectReleaseTemplateRegex) Execute(concurrency int) (checks.Oct
 		return o.errorHandler.HandleError(o.Id(), checks.Naming, err)
 	}
 
-	results := []string{}
+	findings := []checks.OctopusCheckFinding{}
 	for i, p := range projects {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(projects))*100) + "% complete")
 
 		if p.VersioningStrategy != nil && !regex.Match([]byte(p.VersioningStrategy.Template)) {
-			results = append(results, p.Name+" - "+p.VersioningStrategy.Template)
+			findings = append(findings, checks.OctopusCheckFinding{
+				SourceID:          p.ID,
+				SourceDescription: "Project \"" + p.Name + "\"",
+				Type:              "invalid-release-template",
+				Value:             p.VersioningStrategy.Template,
+			})
 		}
 	}
 
-	if len(results) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following project release templates do not match the regex "+o.config.ProjectReleaseTemplateRegex+":\n"+strings.Join(results, "\n"),
+	if len(findings) > 0 {
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following project release templates do not match the regex "+o.config.ProjectReleaseTemplateRegex,
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

@@ -12,7 +12,6 @@ import (
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
-	"strings"
 	"time"
 )
 
@@ -58,7 +57,7 @@ func (o OctopusUnusedProjectsCheck) Execute(concurrency int) (checks.OctopusChec
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	unusedProjects := threadsafe.NewSlice[string]()
+	unusedProjects := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, project := range projects {
@@ -94,7 +93,11 @@ func (o OctopusUnusedProjectsCheck) Execute(concurrency int) (checks.OctopusChec
 			}
 
 			if !projectHasTask {
-				unusedProjects.Append(project.Name)
+				unusedProjects.Append(checks.OctopusCheckFinding{
+					SourceID:          project.ID,
+					SourceDescription: project.Name,
+					Type:              "unused-project",
+				})
 			}
 
 			return nil
@@ -113,8 +116,12 @@ func (o OctopusUnusedProjectsCheck) Execute(concurrency int) (checks.OctopusChec
 	daysString := fmt.Sprintf("%d", o.config.MaxDaysSinceLastTask)
 
 	if unusedProjects.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following projects have not had any tasks in "+daysString+" days:\n"+strings.Join(unusedProjects.Values(), "\n"),
+		findings := unusedProjects.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following projects have not had any tasks in "+daysString+" days",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

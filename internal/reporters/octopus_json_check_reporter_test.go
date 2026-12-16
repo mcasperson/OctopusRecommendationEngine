@@ -166,3 +166,43 @@ func TestJsonReporterNoFindingsField(t *testing.T) {
 		t.Fatalf("expected no findings field, got %v", report["results"][0])
 	}
 }
+
+// Findings that relate two resources include the destination fields; others omit them.
+func TestJsonReporterDestinationFields(t *testing.T) {
+	result := checks.NewOctopusCheckResultWithFindings(
+		"The following variables are duplicated between projects",
+		[]checks.OctopusCheckFinding{{
+			SourceID:               "Projects-1",
+			SourceDescription:      "Cart/MONGO_DB_HOSTNAME",
+			DestinationID:          "Projects-2",
+			DestinationDescription: "Orders/MONGO_DB_HOSTNAME",
+			Type:                   "duplicated-variable",
+		}},
+		"OctoLintDuplicatedVariables", "", checks.Warning, checks.Organization)
+
+	output, err := OctopusJsonCheckReporter{minSeverity: checks.Warning}.Generate([]checks.OctopusCheckResult{result})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var report map[string][]map[string]any
+	if err := json.Unmarshal([]byte(output), &report); err != nil {
+		t.Fatal(err)
+	}
+
+	finding := report["results"][0]["findings"].([]any)[0].(map[string]any)
+	for field, expected := range map[string]string{
+		"sourceId":               "Projects-1",
+		"sourceDescription":      "Cart/MONGO_DB_HOSTNAME",
+		"destinationId":          "Projects-2",
+		"destinationDescription": "Orders/MONGO_DB_HOSTNAME",
+		"type":                   "duplicated-variable",
+	} {
+		if finding[field] != expected {
+			t.Errorf("expected %s to be %q, got %v", field, expected, finding[field])
+		}
+	}
+	if _, hasValue := finding["value"]; hasValue {
+		t.Errorf("expected no value field, got %v", finding["value"])
+	}
+}

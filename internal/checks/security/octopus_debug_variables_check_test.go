@@ -15,22 +15,22 @@ func TestDebugVariableFinding(t *testing.T) {
 		{
 			name:     "print variables on",
 			variable: &variables.Variable{Name: "OctopusPrintVariables", Value: "True"},
-			expected: "Project \"Web\": OctopusPrintVariables",
+			expected: `Project "Web": debug-variable-enabled "OctopusPrintVariables"`,
 		},
 		{
 			name:     "print evaluated variables on",
 			variable: &variables.Variable{Name: "OctopusPrintEvaluatedVariables", Value: "True"},
-			expected: "Project \"Web\": OctopusPrintEvaluatedVariables",
+			expected: `Project "Web": debug-variable-enabled "OctopusPrintEvaluatedVariables"`,
 		},
 		{
 			name:     "names and values are not case-sensitive, and whitespace is ignored",
 			variable: &variables.Variable{Name: "octopusprintvariables", Value: " true "},
-			expected: "Project \"Web\": octopusprintvariables",
+			expected: `Project "Web": debug-variable-enabled "octopusprintvariables"`,
 		},
 		{
 			name:     "an expression could evaluate to true",
 			variable: &variables.Variable{Name: "OctopusPrintVariables", Value: "#{Debug.Enabled}"},
-			expected: "Project \"Web\": OctopusPrintVariables (set by an expression that may evaluate to true)",
+			expected: `Project "Web": debug-variable-enabled "OctopusPrintVariables" - set by an expression that may evaluate to true`,
 		},
 		{
 			name: "a scoped value is still reported, and marked as scoped",
@@ -39,7 +39,7 @@ func TestDebugVariableFinding(t *testing.T) {
 				Value: "True",
 				Scope: variables.VariableScope{Environments: []string{"Environments-1"}},
 			},
-			expected: "Project \"Web\": OctopusPrintEvaluatedVariables (scoped)",
+			expected: `Project "Web": debug-variable-enabled "OctopusPrintEvaluatedVariables" - scoped`,
 		},
 		{
 			name:     "explicitly off",
@@ -68,7 +68,8 @@ func TestDebugVariableFinding(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			message, ok := debugVariableFinding("Project \"Web\"", tc.variable)
+			finding, ok := debugVariableFinding("Projects-1", "Project \"Web\"", tc.variable)
+			message := finding.String()
 
 			if tc.expected == "" {
 				if ok {
@@ -79,6 +80,9 @@ func TestDebugVariableFinding(t *testing.T) {
 
 			if !ok {
 				t.Fatalf("expected the finding %q, got none", tc.expected)
+			}
+			if finding.SourceID != "Projects-1" {
+				t.Fatalf("expected the owner ID as the source ID, got %q", finding.SourceID)
 			}
 			if message != tc.expected {
 				t.Fatalf("expected %q, got %q", tc.expected, message)

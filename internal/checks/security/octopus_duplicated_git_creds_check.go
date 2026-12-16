@@ -3,7 +3,6 @@ package security
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
@@ -15,6 +14,7 @@ import (
 
 // CustomProject is the simplest representation of a project and its version controlled settings
 type CustomProject struct {
+	Id                  string                    `json:"Id"`
 	PersistenceSettings CustomPersistenceSettings `json:"PersistenceSettings"`
 	Name                string                    `json:"Name"`
 }
@@ -63,7 +63,7 @@ func (o OctopusDuplicatedGitCredentialsCheck) Execute(concurrency int) (checks.O
 	}
 
 	gitUsernameCounts := map[string]int{}
-	gitUsernameProjects := map[string][]string{}
+	gitUsernameProjects := map[string][]CustomProject{}
 	for i, p := range allProjects.Items {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(allProjects.Items))*100) + "% complete")
 
@@ -76,13 +76,13 @@ func (o OctopusDuplicatedGitCredentialsCheck) Execute(concurrency int) (checks.O
 			gitUsernameCounts[*p.PersistenceSettings.Credentials.Username]++
 
 			if _, ok := gitUsernameProjects[*p.PersistenceSettings.Credentials.Username]; !ok {
-				gitUsernameProjects[*p.PersistenceSettings.Credentials.Username] = []string{}
+				gitUsernameProjects[*p.PersistenceSettings.Credentials.Username] = []CustomProject{}
 			}
-			gitUsernameProjects[*p.PersistenceSettings.Credentials.Username] = append(gitUsernameProjects[*p.PersistenceSettings.Credentials.Username], p.Name)
+			gitUsernameProjects[*p.PersistenceSettings.Credentials.Username] = append(gitUsernameProjects[*p.PersistenceSettings.Credentials.Username], p)
 		}
 	}
 
-	duplicatedGitCredentials := map[string][]string{}
+	duplicatedGitCredentials := map[string][]CustomProject{}
 	for u, c := range gitUsernameCounts {
 		if c > 1 {
 			duplicatedGitCredentials[u] = gitUsernameProjects[u]
@@ -90,13 +90,22 @@ func (o OctopusDuplicatedGitCredentialsCheck) Execute(concurrency int) (checks.O
 	}
 
 	if len(duplicatedGitCredentials) != 0 {
-		message := []string{}
-		for u, p := range duplicatedGitCredentials {
-			message = append(message, u+" ("+strings.Join(p, ", ")+")")
+		findings := []checks.OctopusCheckFinding{}
+		for u, projects := range duplicatedGitCredentials {
+			for _, p := range projects {
+				findings = append(findings, checks.OctopusCheckFinding{
+					SourceID:          p.Id,
+					SourceDescription: p.Name,
+					Type:              "shared-git-username",
+					Value:             u,
+				})
+			}
 		}
+		checks.SortFindings(findings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following Git usernames have been reused across the following projects:\n"+strings.Join(message, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following Git usernames have been reused across the following projects",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

@@ -51,20 +51,36 @@ func (o OctopusInsecureK8sCheck) Execute(concurrency int) (checks.OctopusCheckRe
 		return item.Endpoint != nil && item.Endpoint.GetCommunicationStyle() == "Kubernetes"
 	})
 
-	insecureMachines := []string{}
+	insecureMachines := []checks.OctopusCheckFinding{}
 	for i, m := range k8sTargets {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(k8sTargets))*100) + "% complete")
 
 		k8sEndpoint := m.Endpoint.(*machines.KubernetesEndpoint)
-		if k8sEndpoint.SkipTLSVerification || (k8sEndpoint.ClusterURL != nil && strings.HasPrefix(k8sEndpoint.ClusterURL.String(), "http://")) {
-			insecureMachines = append(insecureMachines, m.Name)
+		if k8sEndpoint.SkipTLSVerification {
+			insecureMachines = append(insecureMachines, checks.OctopusCheckFinding{
+				SourceID:          m.ID,
+				SourceDescription: m.Name,
+				Type:              "k8s-skip-tls-verification",
+			})
+		}
+
+		if k8sEndpoint.ClusterURL != nil && strings.HasPrefix(k8sEndpoint.ClusterURL.String(), "http://") {
+			insecureMachines = append(insecureMachines, checks.OctopusCheckFinding{
+				SourceID:          m.ID,
+				SourceDescription: m.Name,
+				Type:              "k8s-insecure-http-endpoint",
+				Value:             k8sEndpoint.ClusterURL.String(),
+			})
 		}
 
 	}
 
 	if len(insecureMachines) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following Kubernetes targets skip TLS validation or use an insecure HTTP endpoint:\n"+strings.Join(insecureMachines, "\n"),
+		checks.SortFindings(insecureMachines)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following Kubernetes targets skip TLS validation or use an insecure HTTP endpoint",
+			insecureMachines,
 			o.Id(),
 			"",
 			checks.Warning,

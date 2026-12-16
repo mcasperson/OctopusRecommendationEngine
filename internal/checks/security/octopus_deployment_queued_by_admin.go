@@ -73,7 +73,7 @@ func (o OctopusDeploymentQueuedByAdminCheck) Execute(concurrency int) (checks.Oc
 	g.SetLimit(concurrency)
 
 	goroutineErrors := threadsafe.NewSlice[error]()
-	projectsDeployedByAdmins := threadsafe.NewSlice[string]()
+	projectsDeployedByAdmins := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 
 	for i, p := range projects {
 
@@ -132,7 +132,12 @@ func (o OctopusDeploymentQueuedByAdminCheck) Execute(concurrency int) (checks.Oc
 			}
 
 			if len(usersWhoDeployedProject) != 0 {
-				projectsDeployedByAdmins.Append(p.Name + " (" + strings.Join(usersWhoDeployedProject, ",") + ")")
+				projectsDeployedByAdmins.Append(checks.OctopusCheckFinding{
+					SourceID:          p.ID,
+					SourceDescription: p.Name,
+					Type:              "deployed-by-admin",
+					Value:             strings.Join(usersWhoDeployedProject, ","),
+				})
 			}
 
 			return nil
@@ -149,8 +154,12 @@ func (o OctopusDeploymentQueuedByAdminCheck) Execute(concurrency int) (checks.Oc
 	}
 
 	if projectsDeployedByAdmins.Length() != 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following projects were deployed by admins. Consider creating a limited user account to perform deployments:\n"+strings.Join(projectsDeployedByAdmins.Values(), "\n"),
+		findings := projectsDeployedByAdmins.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following projects were deployed by admins. Consider creating a limited user account to perform deployments",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

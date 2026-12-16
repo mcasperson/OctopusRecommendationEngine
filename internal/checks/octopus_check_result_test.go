@@ -17,6 +17,7 @@ func TestFindingString(t *testing.T) {
 		// The text lists the first 5 lines and counts the rest
 		{OctopusCheckFinding{SourceDescription: "log", Type: "EMAIL_ADDRESS", Lines: []int{1, 2, 3, 4, 5, 6, 7, 8}}, "log: EMAIL_ADDRESS (lines 1, 2, 3, 4, 5 and 3 more)"},
 		{OctopusCheckFinding{SourceDescription: "log", Type: "jwt", Lines: []int{7}, Value: "a\nb"}, `log: jwt (line 7) "a\nb"`},
+		{OctopusCheckFinding{SourceDescription: "Web portal", Type: "cors-allows-all-origins", Value: "*", Details: "Any website can read API responses"}, `Web portal: cors-allows-all-origins "*" - Any website can read API responses`},
 	} {
 		if got := tc.finding.String(); got != tc.expected {
 			t.Errorf("expected %q, got %q", tc.expected, got)
@@ -73,5 +74,30 @@ func TestSortFindings(t *testing.T) {
 	}
 	if !reflect.DeepEqual(findings, expected) {
 		t.Fatalf("expected %+v, got %+v", expected, findings)
+	}
+}
+
+// A finding that relates two resources, such as a variable duplicated in two projects, shows both.
+func TestFindingWithDestination(t *testing.T) {
+	finding := OctopusCheckFinding{
+		SourceID:               "Projects-1",
+		SourceDescription:      "Cart/MONGO_DB_HOSTNAME",
+		DestinationID:          "Projects-2",
+		DestinationDescription: "Orders/MONGO_DB_HOSTNAME",
+		Type:                   "duplicated-variable",
+	}
+
+	expected := "Cart/MONGO_DB_HOSTNAME: duplicated-variable -> Orders/MONGO_DB_HOSTNAME"
+	if got := finding.String(); got != expected {
+		t.Fatalf("expected %q, got %q", expected, got)
+	}
+
+	findings := []OctopusCheckFinding{
+		{SourceDescription: "Cart/X", Type: "duplicated-variable", DestinationDescription: "User/X"},
+		{SourceDescription: "Cart/X", Type: "duplicated-variable", DestinationDescription: "Orders/X"},
+	}
+	SortFindings(findings)
+	if findings[0].DestinationDescription != "Orders/X" {
+		t.Fatalf("expected findings with the same source to be ordered by destination, got %+v", findings)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
-	"strings"
 	"time"
 )
 
@@ -54,7 +53,7 @@ func (o OctopusUnhealthyTargetCheck) Execute(concurrency int) (checks.OctopusChe
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	unhealthyMachines := threadsafe.NewSlice[string]()
+	unhealthyMachines := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, m := range allMachines {
@@ -89,7 +88,11 @@ func (o OctopusUnhealthyTargetCheck) Execute(concurrency int) (checks.OctopusChe
 			}
 
 			if !wasEverHealthy {
-				unhealthyMachines.Append(m.Name)
+				unhealthyMachines.Append(checks.OctopusCheckFinding{
+					SourceID:          m.ID,
+					SourceDescription: m.Name,
+					Type:              "unhealthy-target",
+				})
 			}
 
 			return nil
@@ -106,8 +109,12 @@ func (o OctopusUnhealthyTargetCheck) Execute(concurrency int) (checks.OctopusChe
 	}
 
 	if unhealthyMachines.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following targets have not been healthy in the last 30 days:\n"+strings.Join(unhealthyMachines.Values(), "\n"),
+		findings := unhealthyMachines.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following targets have not been healthy in the last 30 days",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

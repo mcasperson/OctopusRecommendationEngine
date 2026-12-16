@@ -65,18 +65,25 @@ func (o OctopusInvalidLifecycleName) Execute(concurrency int) (checks.OctopusChe
 		return o.errorHandler.HandleError(o.Id(), checks.Naming, err)
 	}
 
-	responses := []string{}
+	findings := []checks.OctopusCheckFinding{}
 	for i, l := range lifecycles {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(lifecycles))*100) + "% complete")
 
 		if !regex.Match([]byte(l.Name)) {
-			responses = append(responses, l.Name)
+			findings = append(findings, checks.OctopusCheckFinding{
+				SourceID:          l.ID,
+				SourceDescription: l.Name,
+				Type:              "invalid-lifecycle-name",
+				Value:             l.Name,
+			})
 		}
 	}
 
-	if len(responses) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following lifecycle names do not match the regex "+o.config.LifecycleNameRegex+":\n"+strings.Join(responses, "\n"),
+	if len(findings) > 0 {
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following lifecycle names do not match the regex "+o.config.LifecycleNameRegex,
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

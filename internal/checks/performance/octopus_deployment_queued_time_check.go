@@ -114,30 +114,36 @@ func (o OctopusDeploymentQueuedTimeCheck) Execute(concurrency int) (checks.Octop
 		}
 	}
 
-	deploymentLinks := lo.Map(deployments, func(item deploymentInfo, index int) string {
-		deployment, err := o.client.Deployments.GetByID(item.deploymentId)
-
-		if err != nil {
-			return item.deploymentId + " (" + item.queuedAt.Format(time.RFC822) + " " + fmt.Sprint(item.toFixed(1)) + "m)"
+	findings := lo.Map(deployments, func(item deploymentInfo, index int) checks.OctopusCheckFinding {
+		finding := checks.OctopusCheckFinding{
+			SourceID:          item.deploymentId,
+			SourceDescription: item.deploymentId,
+			Type:              "deployment-queued-too-long",
+			Details:           "Queued at " + item.queuedAt.Format(time.RFC822) + " for " + fmt.Sprint(item.toFixed(1)) + "m",
 		}
 
-		return o.url + "/app#/" + o.space + "/projects/" + deployment.ProjectID + "/deployments/releases/" + deployment.ReleaseID +
-			"/deployments/" + item.deploymentId + " (" + item.queuedAt.Format(time.RFC822) + " " + fmt.Sprint(item.toFixed(1)) + "m)"
+		if deployment, err := o.client.Deployments.GetByID(item.deploymentId); err == nil {
+			finding.SourceDescription = o.url + "/app#/" + o.space + "/projects/" + deployment.ProjectID + "/deployments/releases/" + deployment.ReleaseID +
+				"/deployments/" + item.deploymentId
+		}
+
+		return finding
 	})
+	checks.SortFindings(findings)
 
 	if len(deployments) >= maxQueuedTasks {
-		return checks.NewOctopusCheckResultImpl(
-			fmt.Sprint("Found "+fmt.Sprint(len(deployments)))+" deployments that were queued for longer than "+fmt.Sprint(maxQueueTimeMinutes)+" minutes. Consider increasing the task cap or adding a HA node to reduce task queue times:\n"+
-				strings.Join(deploymentLinks, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			fmt.Sprint("Found "+fmt.Sprint(len(deployments)))+" deployments that were queued for longer than "+fmt.Sprint(maxQueueTimeMinutes)+" minutes. Consider increasing the task cap or adding a HA node to reduce task queue times",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,
 			checks.Performance), nil
 	}
 
-	return checks.NewOctopusCheckResultImpl(
-		"Found "+fmt.Sprint(len(deployments))+" deployment tasks that were queued for longer than "+fmt.Sprint(maxQueueTimeMinutes)+" minutes:\n"+
-			strings.Join(deploymentLinks, ", "),
+	return checks.NewOctopusCheckResultWithFindings(
+		"Found "+fmt.Sprint(len(deployments))+" deployment tasks that were queued for longer than "+fmt.Sprint(maxQueueTimeMinutes)+" minutes",
+		findings,
 		o.Id(),
 		"",
 		checks.Ok,

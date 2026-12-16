@@ -66,18 +66,25 @@ func (o OctopusInvalidTargetName) Execute(concurrency int) (checks.OctopusCheckR
 		return o.errorHandler.HandleError(o.Id(), checks.Naming, err)
 	}
 
-	responses := []string{}
+	findings := []checks.OctopusCheckFinding{}
 	for i, m := range allMachines {
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(allMachines))*100) + "% complete")
 
 		if !regex.Match([]byte(m.Name)) {
-			responses = append(responses, m.Name)
+			findings = append(findings, checks.OctopusCheckFinding{
+				SourceID:          m.ID,
+				SourceDescription: m.Name,
+				Type:              "invalid-target-name",
+				Value:             m.Name,
+			})
 		}
 	}
 
-	if len(responses) > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following target names do not match the regex "+o.config.TargetNameRegex+":\n"+strings.Join(responses, "\n"),
+	if len(findings) > 0 {
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following target names do not match the regex "+o.config.TargetNameRegex,
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

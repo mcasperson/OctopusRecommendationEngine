@@ -11,7 +11,6 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"go.uber.org/zap"
 	"golang.org/x/exp/slices"
-	"strings"
 )
 
 const OctoLintProjectSpecificEnvs = "OctoLintProjectSpecificEnvs"
@@ -137,17 +136,25 @@ func (o OctopusProjectSpecificEnvironmentCheck) Execute(concurrency int) (checks
 	}
 
 	if len(singleProjectEnvironments) > 0 {
-		messages := []string{}
+		findings := []checks.OctopusCheckFinding{}
 		for env, envProject := range singleProjectEnvironments {
 			environment := o.getEnvironmentById(allEnvironments, env)
 			if environment == nil {
 				continue
 			}
-			messages = append(messages, environment.Name+" ("+envProject+")")
+			findings = append(findings, checks.OctopusCheckFinding{
+				SourceID:          environment.ID,
+				SourceDescription: environment.Name,
+				Type:              "single-project-environment",
+				// The only project that uses the environment
+				Value: envProject,
+			})
 		}
+		checks.SortFindings(findings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following environments are used by a single project:\n"+strings.Join(messages, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following environments are used by a single project",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

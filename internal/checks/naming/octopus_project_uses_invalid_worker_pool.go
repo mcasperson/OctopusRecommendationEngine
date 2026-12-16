@@ -97,7 +97,7 @@ func (o OctopusProjectWorkerPoolRegex) Execute(concurrency int) (checks.OctopusC
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	actionsWithInvalidWorkerPools := threadsafe.NewSlice[string]()
+	actionsWithInvalidWorkerPools := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, p := range projects {
@@ -131,7 +131,13 @@ func (o OctopusProjectWorkerPoolRegex) Execute(concurrency int) (checks.OctopusC
 					if a.WorkerPool == "" {
 						if defaultWorkerPool != "" && !regex.Match([]byte(defaultWorkerPool)) {
 
-							actionsWithInvalidWorkerPools.Append(p.Name + "/" + a.Name + ": " + defaultWorkerPool + " (default)")
+							actionsWithInvalidWorkerPools.Append(checks.OctopusCheckFinding{
+								SourceID:          p.ID,
+								SourceDescription: "Project \"" + p.Name + "\" step \"" + a.Name + "\"",
+								Type:              "invalid-worker-pool",
+								Value:             defaultWorkerPool,
+								Details:           "The step uses the default worker pool",
+							})
 						}
 					} else if !regex.Match([]byte(a.WorkerPool)) {
 						workerPool := lo.Filter(workerPools, func(item *workerpools.WorkerPoolListResult, index int) bool {
@@ -139,7 +145,12 @@ func (o OctopusProjectWorkerPoolRegex) Execute(concurrency int) (checks.OctopusC
 						})
 
 						if len(workerPool) == 1 && !regex.Match([]byte(workerPool[0].Name)) {
-							actionsWithInvalidWorkerPools.Append(p.Name + "/" + a.Name + ": " + workerPool[0].Name)
+							actionsWithInvalidWorkerPools.Append(checks.OctopusCheckFinding{
+								SourceID:          p.ID,
+								SourceDescription: "Project \"" + p.Name + "\" step \"" + a.Name + "\"",
+								Type:              "invalid-worker-pool",
+								Value:             workerPool[0].Name,
+							})
 						}
 					}
 				}
@@ -160,8 +171,11 @@ func (o OctopusProjectWorkerPoolRegex) Execute(concurrency int) (checks.OctopusC
 	}
 
 	if actionsWithInvalidWorkerPools.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following project actions use worker pools that do not match the regex "+o.config.ContainerImageRegex+":\n"+strings.Join(actionsWithInvalidWorkerPools.Values(), "\n"),
+		findings := actionsWithInvalidWorkerPools.Values()
+		checks.SortFindings(findings)
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following project actions use worker pools that do not match the regex "+o.config.ContainerImageRegex,
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

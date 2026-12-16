@@ -102,19 +102,26 @@ func (o OctopusTenantsInsteadOfTagsCheck) Execute(concurrency int) (checks.Octop
 
 	if len(multipleTenantReferences) > 0 {
 
-		// We have to convert the comma separated list of tenant IDs into a comma separated list of tenant names
-		groupedTenants := []string{}
+		// We have to convert the comma separated list of tenant IDs into a comma separated list of tenant names.
+		// A group of tenants is not a single Octopus resource, so the findings have no source ID.
+		findings := []checks.OctopusCheckFinding{}
 		for _, groupedTenant := range multipleTenantReferences {
 			splitTenants := strings.Split(groupedTenant, ",")
 			splitTenantNames := []string{}
 			for _, splitTenant := range splitTenants {
 				splitTenantNames = append(splitTenantNames, o.getTenantNameById(allTenants, splitTenant))
 			}
-			groupedTenants = append(groupedTenants, strings.Join(splitTenantNames, ", ")+" ("+strings.Join(tenantReferenceSources[groupedTenant], ", ")+")")
+			findings = append(findings, checks.OctopusCheckFinding{
+				SourceDescription: strings.Join(splitTenantNames, ", "),
+				Type:              "tenants-referenced-together",
+				Details:           "Referenced by " + strings.Join(tenantReferenceSources[groupedTenant], ", "),
+			})
 		}
+		checks.SortFindings(findings)
 
-		return checks.NewOctopusCheckResultImpl(
-			"The following groups of tenants have been directly referenced more than once, and may be better grouped as tenant tags:\n"+strings.Join(groupedTenants, "\n"),
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following groups of tenants have been directly referenced more than once, and may be better grouped as tenant tags",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

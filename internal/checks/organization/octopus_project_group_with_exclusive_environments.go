@@ -13,7 +13,6 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/exp/slices"
 	"golang.org/x/sync/errgroup"
-	"strings"
 )
 
 const OctoLintProjectGroupsWithExclusiveEnvironments = "OctoLintProjectGroupsWithExclusiveEnvironments"
@@ -70,6 +69,7 @@ func (o OctopusProjectGroupsWithExclusiveEnvironmentsCheck) Execute(concurrency 
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
+	// The IDs of the project groups found
 	projectGroupsWithExclusiveEnvs := threadsafe.NewSlice[string]()
 
 	for i, pg := range allProjectGroups {
@@ -110,8 +110,8 @@ func (o OctopusProjectGroupsWithExclusiveEnvironmentsCheck) Execute(concurrency 
 				}
 
 				// if none of the environments from this lifecycle are found in any other lifecycles, we have an project with exclusive environments
-				if allExclusive && !projectGroupsWithExclusiveEnvs.Contains(pg.Name) {
-					projectGroupsWithExclusiveEnvs.Append(pg.Name)
+				if allExclusive && !projectGroupsWithExclusiveEnvs.Contains(pg.ID) {
+					projectGroupsWithExclusiveEnvs.Append(pg.ID)
 				}
 			}
 
@@ -124,8 +124,21 @@ func (o OctopusProjectGroupsWithExclusiveEnvironmentsCheck) Execute(concurrency 
 	}
 
 	if projectGroupsWithExclusiveEnvs.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following project groups contain projects with mutually exclusive environments in their default lifecycle:\n"+strings.Join(projectGroupsWithExclusiveEnvs.Values(), "\n"),
+		findings := []checks.OctopusCheckFinding{}
+		for _, pg := range allProjectGroups {
+			if slices.Index(projectGroupsWithExclusiveEnvs.Values(), pg.ID) != -1 {
+				findings = append(findings, checks.OctopusCheckFinding{
+					SourceID:          pg.ID,
+					SourceDescription: pg.Name,
+					Type:              "project-group-with-exclusive-environments",
+				})
+			}
+		}
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following project groups contain projects with mutually exclusive environments in their default lifecycle",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

@@ -165,8 +165,11 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 
 			severity := checks.Info
 			for i, expected := range tc.expected {
-				if !strings.Contains(findings[i].message, expected) {
-					t.Fatalf("expected finding %d to contain %q, got %q", i, expected, findings[i].message)
+				if !strings.Contains(findings[i].finding.Details, expected) {
+					t.Fatalf("expected finding %d to contain %q, got %q", i, expected, findings[i].finding.Details)
+				}
+				if findings[i].finding.SourceID != webPortalSourceID || findings[i].finding.Type == "" {
+					t.Fatalf("expected finding %d to have the web portal source ID and a type, got %+v", i, findings[i].finding)
 				}
 				severity = max(severity, findings[i].severity)
 			}

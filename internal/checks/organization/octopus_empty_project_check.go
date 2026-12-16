@@ -12,7 +12,6 @@ import (
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
-	"strings"
 )
 
 const OctoLintEmptyProject = "OctoLintEmptyProject"
@@ -59,7 +58,7 @@ func (o OctopusEmptyProjectCheck) Execute(concurrency int) (checks.OctopusCheckR
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	emptyProjects := threadsafe.NewSlice[string]()
+	emptyProjects := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, p := range projects {
@@ -79,7 +78,11 @@ func (o OctopusEmptyProjectCheck) Execute(concurrency int) (checks.OctopusCheckR
 			}
 
 			if runbooksInProject(p.ID, runbooks) == 0 && stepCount == 0 {
-				emptyProjects.Append(p.Name)
+				emptyProjects.Append(checks.OctopusCheckFinding{
+					SourceID:          p.ID,
+					SourceDescription: p.Name,
+					Type:              "empty-project",
+				})
 			}
 
 			return nil
@@ -96,8 +99,12 @@ func (o OctopusEmptyProjectCheck) Execute(concurrency int) (checks.OctopusCheckR
 	}
 
 	if emptyProjects.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following projects have no runbooks and no deployment process:\n"+strings.Join(emptyProjects.Values(), "\n"),
+		findings := emptyProjects.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following projects have no runbooks and no deployment process",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,

@@ -2,8 +2,6 @@ package security
 
 import (
 	"errors"
-	"sort"
-	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
@@ -85,19 +83,19 @@ func (o OctopusStaticCloudCredentialsCheck) Execute(concurrency int) (checks.Oct
 	}
 
 	severity := checks.Info
-	messages := []string{}
+	findings := []checks.OctopusCheckFinding{}
 	for _, account := range allAccounts {
 		if account == nil {
 			continue
 		}
 
-		if message, accountSeverity, ok := staticCloudCredentialFinding(account.GetName(), string(account.GetAccountType())); ok {
-			messages = append(messages, message)
+		if finding, accountSeverity, ok := staticCloudCredentialFinding(account.GetID(), account.GetName(), string(account.GetAccountType())); ok {
+			findings = append(findings, finding)
 			severity = max(severity, accountSeverity)
 		}
 	}
 
-	if len(messages) == 0 {
+	if len(findings) == 0 {
 		return checks.NewOctopusCheckResultImpl(
 			"No cloud accounts store long-lived credentials",
 			o.Id(),
@@ -106,24 +104,31 @@ func (o OctopusStaticCloudCredentialsCheck) Execute(concurrency int) (checks.Oct
 			checks.Security), nil
 	}
 
-	sort.Strings(messages)
+	checks.SortFindings(findings)
 
-	return checks.NewOctopusCheckResultImpl(
+	return checks.NewOctopusCheckResultWithFindings(
 		"The following cloud accounts store long-lived credentials. OpenID Connect accounts store no secret, so there is "+
-			"nothing to leak or rotate. Consider replacing them:\n"+strings.Join(messages, "\n"),
+			"nothing to leak or rotate. Consider replacing them",
+		findings,
 		o.Id(),
 		"",
 		severity,
 		checks.Security), nil
 }
 
-// staticCloudCredentialFinding returns a message and severity if an account of accountType stores a long-lived
+// staticCloudCredentialFinding returns a finding and severity if an account of accountType stores a long-lived
 // cloud credential that an OpenID Connect account could replace.
-func staticCloudCredentialFinding(name string, accountType string) (string, int, bool) {
+func staticCloudCredentialFinding(id string, name string, accountType string) (checks.OctopusCheckFinding, int, bool) {
 	account, ok := staticCloudAccounts[accountType]
 	if !ok {
-		return "", checks.Ok, false
+		return checks.OctopusCheckFinding{}, checks.Ok, false
 	}
 
-	return "\"" + name + "\" uses " + account.credential + ". Replace it with " + account.replacement + ".", account.severity, true
+	return checks.OctopusCheckFinding{
+		SourceID:          id,
+		SourceDescription: name,
+		Type:              "static-cloud-credential",
+		Value:             accountType,
+		Details:           "uses " + account.credential + ". Replace it with " + account.replacement + ".",
+	}, account.severity, true
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
-	"strings"
 )
 
 const maxStepCount = 20
@@ -58,7 +57,7 @@ func (o OctopusProjectTooManyStepsCheck) Execute(concurrency int) (checks.Octopu
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(concurrency)
 
-	complexProjects := threadsafe.NewSlice[string]()
+	complexProjects := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	for i, p := range projects {
@@ -80,7 +79,13 @@ func (o OctopusProjectTooManyStepsCheck) Execute(concurrency int) (checks.Octopu
 			}
 
 			if stepCount >= maxStepCount {
-				complexProjects.Append(p.Name)
+				complexProjects.Append(checks.OctopusCheckFinding{
+					SourceID:          p.ID,
+					SourceDescription: p.Name,
+					Type:              "too-many-steps",
+					// The number of steps in the deployment process
+					Value: fmt.Sprint(stepCount),
+				})
 			}
 
 			return nil
@@ -97,8 +102,12 @@ func (o OctopusProjectTooManyStepsCheck) Execute(concurrency int) (checks.Octopu
 	}
 
 	if complexProjects.Length() > 0 {
-		return checks.NewOctopusCheckResultImpl(
-			"The following projects have 20 or more steps:\n"+strings.Join(complexProjects.Values(), "\n"),
+		findings := complexProjects.Values()
+		checks.SortFindings(findings)
+
+		return checks.NewOctopusCheckResultWithFindings(
+			"The following projects have 20 or more steps",
+			findings,
 			o.Id(),
 			"",
 			checks.Warning,
