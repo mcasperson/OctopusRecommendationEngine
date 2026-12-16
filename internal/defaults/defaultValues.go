@@ -31,6 +31,10 @@ const MaxPotentialSecretsProjects = 100
 const MaxPotentialSecretsTenants = 100
 const MaxPotentialSecretsDeploymentLogs = 50
 const MaxDebugVariablesProjects = 100
+
+// MaxUnusedUsers is 0, so every user is checked by default. Each user costs one small audit log request, and only
+// checking some users could miss an unused account.
+const MaxUnusedUsers = 0
 const MaxPotentialPIIProjects = 100
 const MaxPotentialPIITenants = 100
 const MaxPotentialPIIDeploymentLogs = 50
