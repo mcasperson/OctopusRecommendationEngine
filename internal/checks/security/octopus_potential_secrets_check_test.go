@@ -1,10 +1,12 @@
 package security
 
 import (
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/betterleaks/betterleaks/v2/scan"
 )
 
@@ -22,7 +24,7 @@ func getScanners(t *testing.T) (*scan.Scanner, *scan.Scanner) {
 func TestScanForSecretsFindsTokenWithoutRevealingIt(t *testing.T) {
 	_, variableScanner := getScanners(t)
 
-	messages := scanForSecrets(variableScanner, "Project \"Web\" variable \"GitHubToken\"", "GitHubToken = "+fakeGitHubToken, false)
+	messages := findingStrings(scanForSecrets(variableScanner, "Project \"Web\" variable \"GitHubToken\"", "GitHubToken = "+fakeGitHubToken, false))
 
 	if len(messages) == 0 {
 		t.Fatal("expected the GitHub token to be found")
@@ -43,7 +45,7 @@ func TestScanForSecretsPrintsValuesOnlyWhenAsked(t *testing.T) {
 
 	const password = "qzvmtrplkwxnb7@3"
 
-	hidden := scanForSecrets(variableScanner, "test", "Secret = "+password, false)
+	hidden := findingStrings(scanForSecrets(variableScanner, "test", "Secret = "+password, false))
 	if len(hidden) == 0 {
 		t.Fatal("expected the password to be found")
 	}
@@ -53,7 +55,7 @@ func TestScanForSecretsPrintsValuesOnlyWhenAsked(t *testing.T) {
 		}
 	}
 
-	shown := scanForSecrets(variableScanner, "test", "Secret = "+password, true)
+	shown := findingStrings(scanForSecrets(variableScanner, "test", "Secret = "+password, true))
 	if len(shown) == 0 || !strings.HasSuffix(shown[0], " \""+password+"\"") {
 		t.Fatalf("expected the message to end with the quoted value, got %v", shown)
 	}
@@ -61,7 +63,7 @@ func TestScanForSecretsPrintsValuesOnlyWhenAsked(t *testing.T) {
 	// Values from logs are printed too, still on one line with the line number
 	log := "10:00:01   Info     |   Starting deployment\n" +
 		"10:00:02   Verbose  |   Using token " + fakeGitHubToken + "\n"
-	shown = scanForSecrets(logScanner, "Deployment log", log, true)
+	shown = findingStrings(scanForSecrets(logScanner, "Deployment log", log, true))
 	if len(shown) == 0 || !strings.Contains(shown[0], "(line 2) \""+fakeGitHubToken+"\"") {
 		t.Fatalf("expected the message to include the line number and the quoted token, got %v", shown)
 	}
@@ -74,7 +76,7 @@ func TestScanForSecretsReportsLogLine(t *testing.T) {
 		"10:00:02   Verbose  |   Using token " + fakeGitHubToken + "\n" +
 		"10:00:03   Info     |   Deployment complete\n"
 
-	messages := scanForSecrets(logScanner, "Deployment log", log, false)
+	messages := findingStrings(scanForSecrets(logScanner, "Deployment log", log, false))
 
 	if len(messages) == 0 {
 		t.Fatal("expected the GitHub token to be found")
@@ -99,7 +101,7 @@ func TestScanForSecretsFindsPasswordLikeValuesInCredentialNamedVariables(t *test
 		"creds = kq7-zmvb2xw",
 		"Database.Creds = kq7-zmvb2xw",
 	} {
-		messages := scanForSecrets(variableScanner, "test", content, false)
+		messages := findingStrings(scanForSecrets(variableScanner, "test", content, false))
 		if len(messages) == 0 {
 			t.Fatalf("expected a finding for %q", content)
 		}
@@ -127,7 +129,7 @@ func TestScanForSecretsIgnoresOrdinaryValues(t *testing.T) {
 		"Secret = changeme",
 		"Password = aaaaaaaaaaaa",
 	} {
-		if messages := scanForSecrets(variableScanner, "test", content, false); len(messages) != 0 {
+		if messages := findingStrings(scanForSecrets(variableScanner, "test", content, false)); len(messages) != 0 {
 			t.Fatalf("expected no findings for %q, got %v", content, messages)
 		}
 	}
@@ -265,4 +267,42 @@ func containsRuleKeyword(content string) bool {
 		}
 	}
 	return false
+}
+
+// findingStrings returns the text form of each finding, as the plain text report shows it.
+func findingStrings(findings []checks.OctopusCheckFinding) []string {
+	result := make([]string, len(findings))
+	for i, f := range findings {
+		result[i] = f.String()
+	}
+	return result
+}
+
+// TestScanForSecretsFindingFields checks that the source, type, line and value are reported in separate fields,
+// which the JSON report relies on.
+func TestScanForSecretsFindingFields(t *testing.T) {
+	logScanner, _ := getScanners(t)
+
+	log := "10:00:01   Info     |   Starting deployment\n" +
+		"10:00:02   Verbose  |   Using token " + fakeGitHubToken + "\n"
+
+	hidden := scanForSecrets(logScanner, "Deployment log", log, false)
+	if len(hidden) == 0 {
+		t.Fatal("expected the GitHub token to be found")
+	}
+	if hidden[0].SourceDescription != "Deployment log" || hidden[0].Type == "" || !reflect.DeepEqual(hidden[0].Lines, []int{2}) || hidden[0].Value != "" {
+		t.Fatalf("expected the source, a type and line 2 without the value, got %+v", hidden[0])
+	}
+
+	shown := scanForSecrets(logScanner, "Deployment log", log, true)
+	if len(shown) == 0 || shown[0].Value != fakeGitHubToken {
+		t.Fatalf("expected the value to be set when printing values, got %+v", shown)
+	}
+
+	// Variable values are a single line, so no line is reported
+	_, variableScanner := getScanners(t)
+	variable := scanForSecrets(variableScanner, "Project \"Web\" variable \"GitHubToken\"", "GitHubToken = "+fakeGitHubToken, false)
+	if len(variable) == 0 || len(variable[0].Lines) != 0 {
+		t.Fatalf("expected a finding without lines for a variable, got %+v", variable)
+	}
 }

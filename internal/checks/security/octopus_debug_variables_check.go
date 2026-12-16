@@ -11,6 +11,7 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/client_wrapper"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/logging"
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
@@ -60,7 +61,7 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 
 	// Record an API error. Errors the handler says are safe to ignore (e.g. permissions) are logged and skipped.
 	recordError := func(message string, err error) {
-		zap.L().Error(message+" in check "+o.Id(), zap.Error(err))
+		logging.VerboseError(message+" in check "+o.Id(), zap.Error(err))
 		if !o.errorHandler.ShouldContinue(err) {
 			goroutineErrors.Append(err)
 		}
@@ -113,7 +114,7 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 	}
 
 	if err := g.Wait(); err != nil {
-		zap.L().Error("Failed to scan for debug variables in check "+o.Id(), zap.Error(err))
+		logging.VerboseError("Failed to scan for debug variables in check "+o.Id(), zap.Error(err))
 		return nil, err
 	}
 

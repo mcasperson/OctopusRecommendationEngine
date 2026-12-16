@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/logging"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/mathext"
 	"github.com/avast/retry-go/v4"
 	"go.uber.org/zap"
@@ -41,7 +42,7 @@ func (o OctopusCheckExecutor) ExecuteChecks(checkCollection []checks.OctopusChec
 					result, err := c.Execute(mathext.InternalLevelConcurrency(ParallelTasks, CheckParallelTasks, len(checkCollection)))
 
 					if err != nil {
-						zap.L().Error("Check "+c.Id()+" failed to execute", zap.Error(err), zap.Stack("stacktrace"))
+						logging.VerboseError("Check "+c.Id()+" failed to execute", zap.Error(err), zap.Stack("stacktrace"))
 						checkResults = append(
 							checkResults,
 							checks.NewOctopusCheckResultImpl(

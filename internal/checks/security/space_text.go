@@ -18,6 +18,7 @@ import (
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/client_wrapper"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/logging"
 	"github.com/hayageek/threadsafe"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
@@ -40,10 +41,11 @@ type spaceTextLimits struct {
 // spaceTextVisitor receives the text found in a space. Both functions are called concurrently.
 type spaceTextVisitor struct {
 	// variable is called for every non-sensitive variable with a value. location identifies the variable,
-	// e.g. `Project "Web" variable "Db.Password"`.
-	variable func(location string, name string, value string)
-	// log is called with the raw log of each recent deployment.
-	log func(location string, content string)
+	// e.g. `Project "Web" variable "Db.Password"`, and sourceID is the ID of the project, library variable set or
+	// tenant it belongs to.
+	variable func(location string, sourceID string, name string, value string)
+	// log is called with the raw log of each recent deployment. sourceID is the ID of the deployment.
+	log func(location string, sourceID string, content string)
 }
 
 // spaceTextWalker walks the text in a space that checks scan for sensitive data: project variables (including
@@ -64,7 +66,7 @@ func (w spaceTextWalker) walk(concurrency int, visitor spaceTextVisitor) error {
 	goroutineErrors := threadsafe.NewSlice[error]()
 
 	recordError := func(message string, err error) {
-		zap.L().Error(message+" in check "+w.checkID, zap.Error(err))
+		logging.VerboseError(message+" in check "+w.checkID, zap.Error(err))
 		if !w.errorHandler.ShouldContinue(err) {
 			goroutineErrors.Append(err)
 		}
@@ -113,7 +115,7 @@ func (w spaceTextWalker) walkProjectVariables(g *errgroup.Group, visitor spaceTe
 				return nil
 			}
 
-			visitVariables(visitor, "Project \""+p.Name+"\"", variableSet.Variables)
+			visitVariables(visitor, "Project \""+p.Name+"\"", p.ID, variableSet.Variables)
 			return nil
 		})
 
@@ -157,7 +159,7 @@ func (w spaceTextWalker) walkGitProjectVariables(visitor spaceTextVisitor, recor
 		return
 	}
 
-	visitVariables(visitor, "Project \""+p.Name+"\" (branch "+gitSettings.DefaultBranch()+")", variableSet.Variables)
+	visitVariables(visitor, "Project \""+p.Name+"\" (branch "+gitSettings.DefaultBranch()+")", p.ID, variableSet.Variables)
 }
 
 func (w spaceTextWalker) walkLibraryVariableSets(g *errgroup.Group, visitor spaceTextVisitor, recordError func(string, error)) {
@@ -176,19 +178,19 @@ func (w spaceTextWalker) walkLibraryVariableSets(g *errgroup.Group, visitor spac
 				return nil
 			}
 
-			visitVariables(visitor, "Library variable set \""+lvs.Name+"\"", variableSet.Variables)
+			visitVariables(visitor, "Library variable set \""+lvs.Name+"\"", lvs.ID, variableSet.Variables)
 			return nil
 		})
 	}
 }
 
-func visitVariables(visitor spaceTextVisitor, owner string, vars []*variables.Variable) {
+func visitVariables(visitor spaceTextVisitor, owner string, ownerID string, vars []*variables.Variable) {
 	for _, v := range vars {
 		// Octopus never returns the value of a sensitive variable
 		if v == nil || v.IsSensitive || strings.TrimSpace(v.Value) == "" {
 			continue
 		}
-		visitor.variable(owner+" variable \""+v.Name+"\"", v.Name, v.Value)
+		visitor.variable(owner+" variable \""+v.Name+"\"", ownerID, v.Name, v.Value)
 	}
 }
 
@@ -200,11 +202,11 @@ func (w spaceTextWalker) walkTenantVariables(g *errgroup.Group, visitor spaceTex
 		return
 	}
 
-	visitValue := func(owner string, name string, value core.PropertyValue) {
+	visitValue := func(owner string, tenantID string, name string, value core.PropertyValue) {
 		if value.IsSensitive || strings.TrimSpace(value.Value) == "" {
 			return
 		}
-		visitor.variable(owner+" variable \""+name+"\"", name, value.Value)
+		visitor.variable(owner+" variable \""+name+"\"", tenantID, name, value.Value)
 	}
 
 	for _, t := range allTenants {
@@ -219,7 +221,7 @@ func (w spaceTextWalker) walkTenantVariables(g *errgroup.Group, visitor spaceTex
 			}
 
 			for _, v := range commonVariables.Variables {
-				visitValue("Tenant \""+t.Name+"\" library variable set \""+v.LibraryVariableSetName+"\"", v.Template.Name, v.Value)
+				visitValue("Tenant \""+t.Name+"\" library variable set \""+v.LibraryVariableSetName+"\"", t.ID, v.Template.Name, v.Value)
 			}
 
 			projectVariables, err := tenants.GetProjectVariables(w.client, variables.GetTenantProjectVariablesQuery{
@@ -232,7 +234,7 @@ func (w spaceTextWalker) walkTenantVariables(g *errgroup.Group, visitor spaceTex
 			}
 
 			for _, v := range projectVariables.Variables {
-				visitValue("Tenant \""+t.Name+"\" project \""+v.ProjectName+"\"", v.Template.Name, v.Value)
+				visitValue("Tenant \""+t.Name+"\" project \""+v.ProjectName+"\"", t.ID, v.Template.Name, v.Value)
 			}
 
 			return nil
@@ -273,7 +275,7 @@ func (w spaceTextWalker) walkDeploymentLogs(g *errgroup.Group, visitor spaceText
 					return nil
 				}
 
-				visitor.log("Deployment log for "+task.GetID()+" ("+task.Description+")", log)
+				visitor.log("Deployment log for "+task.GetID()+" ("+task.Description+")", deploymentID(task), log)
 				return nil
 			})
 		}
@@ -282,6 +284,15 @@ func (w spaceTextWalker) walkDeploymentLogs(g *errgroup.Group, visitor spaceText
 			return
 		}
 	}
+}
+
+// deploymentID returns the ID of the deployment a deployment task ran, e.g. "Deployments-123". Octopus records it in
+// the task's DeploymentId argument. The task ID is returned if the argument is missing.
+func deploymentID(task *tasks.Task) string {
+	if id, ok := task.Arguments["DeploymentId"].(string); ok && id != "" {
+		return id
+	}
+	return task.GetID()
 }
 
 func (w spaceTextWalker) getRawTaskLog(task *tasks.Task) (string, error) {

@@ -13,11 +13,16 @@ type OctopusJsonCheckReport struct {
 
 // OctopusJsonCheckResult describes a single check result within the JSON document.
 type OctopusJsonCheckResult struct {
-	Code        string `json:"code"`
+	Code string `json:"code"`
+	// Description is the result's summary. Checks that find several problems, such as suspected secrets, list
+	// them in Findings rather than in the description.
 	Description string `json:"description"`
-	Link        string `json:"link"`
-	Severity    int    `json:"severity"`
-	Category    string `json:"category"`
+	// Findings lists the individual problems found, with separate fields for where each was found, what was
+	// found, and, if requested, the value itself.
+	Findings []checks.OctopusCheckFinding `json:"findings,omitempty"`
+	Link     string                       `json:"link"`
+	Severity int                          `json:"severity"`
+	Category string                       `json:"category"`
 }
 
 // OctopusJsonCheckReporter prints the lint reports as a JSON document to std out.
@@ -36,7 +41,8 @@ func (o OctopusJsonCheckReporter) Generate(results []checks.OctopusCheckResult) 
 		if r.Severity() >= o.minSeverity {
 			report.Results = append(report.Results, OctopusJsonCheckResult{
 				Code:        r.Code(),
-				Description: r.Description(),
+				Description: r.Summary(),
+				Findings:    r.Findings(),
 				Link:        r.Link(),
 				Severity:    r.Severity(),
 				Category:    r.Category(),

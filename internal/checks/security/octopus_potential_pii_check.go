@@ -2,16 +2,15 @@ package security
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/logging"
 	"github.com/hayageek/threadsafe"
 	"github.com/hoophq/alcatraz"
 	"github.com/hoophq/alcatraz/entities"
@@ -23,9 +22,9 @@ const piiEntitiesURL = "https://pkg.go.dev/github.com/hoophq/alcatraz/entities"
 
 const OctoLintPotentialPII = "OctoLintPotentialPII"
 
-// maxPIIExamples is how many line numbers, or values when printing them, are listed for each type of PII found
-// in one place. A deployment log can contain the same email address on hundreds of lines.
-const maxPIIExamples = 5
+// PotentialPIISeverity is the severity reported when suspected PII is found. It is well above checks.Error, and
+// below PotentialSecretsSeverity, so that exposed PII ranks above every other finding except secrets.
+const PotentialPIISeverity = 80
 
 // piiTypeMinimumScores raises the minimum score for PII types that are noisy in Octopus data. Deployment logs and
 // variables are full of 10 digit numbers, such as Unix timestamps, that score 0.5 as phone numbers. A phone
@@ -188,87 +187,66 @@ func lineNumber(text string, lineStarts *[]int, offset int) int {
 	return sort.Search(len(*lineStarts), func(i int) bool { return (*lineStarts)[i] > offset })
 }
 
-// scanVariable returns one message per type of PII found in a variable's value. The name is scanned too, as
-// "Name = Value", because a name such as "Customer.Email" raises the score of the value, but PII in the name
-// itself is not reported.
-func (s piiScanner) scanVariable(location string, name string, value string) []string {
+// scanVariable returns one finding per type of PII found in a variable's value, or per value when printing values.
+// The name is scanned too, as "Name = Value", because a name such as "Customer.Email" raises the score of the
+// value, but PII in the name itself is not reported.
+func (s piiScanner) scanVariable(location string, name string, value string) []checks.OctopusCheckFinding {
 	prefix := name + " = "
-	return s.messages(location, s.find(prefix+value, len(prefix), false), false)
+	return s.findings(location, s.find(prefix+value, len(prefix), false), false)
 }
 
-// scanLog returns one message per type of PII found in a log, with the lines it was found on.
-func (s piiScanner) scanLog(location string, content string) []string {
-	return s.messages(location, s.find(content, 0, true), true)
+// scanLog returns one finding per type of PII found in a log, or per value when printing values, with the lines
+// it was found on.
+func (s piiScanner) scanLog(location string, content string) []checks.OctopusCheckFinding {
+	return s.findings(location, s.find(content, 0, true), true)
 }
 
-// messages groups matches by PII type, one message per type. Messages only include the values when printValues
-// is set, because the report may be shared or saved to a file.
-func (s piiScanner) messages(location string, matches []piiMatch, withLines bool) []string {
-	byType := map[string][]piiMatch{}
-	types := []string{}
+// findings groups matches into findings: one per PII type, or one per distinct value of each type when printing
+// values. Each finding lists every line the PII was found on. Values are only included when printValues is set,
+// because the report may be shared or saved to a file.
+func (s piiScanner) findings(location string, matches []piiMatch, withLines bool) []checks.OctopusCheckFinding {
+	type group struct {
+		finding checks.OctopusCheckFinding
+		lines   []int
+		seen    map[int]bool
+	}
+
+	groups := map[string]*group{}
+	keys := []string{}
 	for _, m := range matches {
-		if _, ok := byType[m.entityType]; !ok {
-			types = append(types, m.entityType)
-		}
-		byType[m.entityType] = append(byType[m.entityType], m)
-	}
-	sort.Strings(types)
-
-	messages := []string{}
-	for _, t := range types {
-		message := location + ": " + t
-
-		if withLines {
-			lines := []int{}
-			seen := map[int]bool{}
-			for _, m := range byType[t] {
-				if !seen[m.line] {
-					seen[m.line] = true
-					lines = append(lines, m.line)
-				}
-			}
-			message += " (" + describeExamples(lines, "line", func(l int) string { return strconv.Itoa(l) }) + ")"
-		}
-
+		value := ""
 		if s.printValues {
-			values := []string{}
-			seen := map[string]bool{}
-			for _, m := range byType[t] {
-				if !seen[m.value] {
-					seen[m.value] = true
-					values = append(values, m.value)
-				}
+			value = m.value
+		}
+
+		key := m.entityType + "\x00" + value
+		g, ok := groups[key]
+		if !ok {
+			g = &group{
+				finding: checks.OctopusCheckFinding{SourceDescription: location, Type: m.entityType, Value: value},
+				seen:    map[int]bool{},
 			}
-			// Quoting keeps each finding on one line, even if a value contains line breaks
-			message += " " + describeExamples(values, "", strconv.Quote)
+			groups[key] = g
+			keys = append(keys, key)
 		}
 
-		messages = append(messages, message)
-	}
-
-	return messages
-}
-
-// describeExamples lists up to maxPIIExamples items, e.g. "lines 3, 7 and 12 more". noun is pluralized with an
-// "s" when there is more than one item; an empty noun is omitted.
-func describeExamples[T any](items []T, noun string, format func(T) string) string {
-	shown := []string{}
-	for _, item := range items[:min(len(items), maxPIIExamples)] {
-		shown = append(shown, format(item))
-	}
-
-	result := strings.Join(shown, ", ")
-	if noun != "" {
-		if len(items) > 1 {
-			noun += "s"
+		if withLines && !g.seen[m.line] {
+			g.seen[m.line] = true
+			g.lines = append(g.lines, m.line)
 		}
-		result = noun + " " + result
-	}
-	if len(items) > maxPIIExamples {
-		result += fmt.Sprintf(" and %d more", len(items)-maxPIIExamples)
 	}
 
-	return result
+	findings := []checks.OctopusCheckFinding{}
+	for _, key := range keys {
+		g := groups[key]
+		if len(g.lines) > 0 {
+			g.finding.Lines = g.lines
+		}
+		findings = append(findings, g.finding)
+	}
+
+	checks.SortFindings(findings)
+	return findings
 }
 
 // OctopusPotentialPIICheck scans project variables, library variable sets, tenant variables and deployment logs
@@ -305,10 +283,11 @@ func (o OctopusPotentialPIICheck) Execute(concurrency int) (checks.OctopusCheckR
 		strings.Split(o.config.PotentialPIIIgnoreTypes, ","),
 		o.config.PrintPotentialPII)
 
-	findings := threadsafe.NewSlice[string]()
-	appendAll := func(messages []string) {
-		for _, m := range messages {
-			findings.Append(m)
+	findings := threadsafe.NewSlice[checks.OctopusCheckFinding]()
+	appendAll := func(sourceID string, found []checks.OctopusCheckFinding) {
+		for _, f := range found {
+			f.SourceID = sourceID
+			findings.Append(f)
 		}
 	}
 
@@ -325,31 +304,32 @@ func (o OctopusPotentialPIICheck) Execute(concurrency int) (checks.OctopusCheckR
 	}
 
 	err := walker.walk(concurrency, spaceTextVisitor{
-		variable: func(location string, name string, value string) {
-			appendAll(scanner.scanVariable(location, name, value))
+		variable: func(location string, sourceID string, name string, value string) {
+			appendAll(sourceID, scanner.scanVariable(location, name, value))
 		},
-		log: func(location string, content string) {
-			appendAll(scanner.scanLog(location, content))
+		log: func(location string, sourceID string, content string) {
+			appendAll(sourceID, scanner.scanLog(location, content))
 		},
 	})
 
 	if err != nil {
-		zap.L().Error("Failed to scan for PII in check "+o.Id(), zap.Error(err))
+		logging.VerboseError("Failed to scan for PII in check "+o.Id(), zap.Error(err))
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 
 	if findings.Length() > 0 {
-		messages := findings.Values()
-		sort.Strings(messages)
+		allFindings := findings.Values()
+		checks.SortFindings(allFindings)
 
-		return checks.NewOctopusCheckResultImpl(
+		return checks.NewOctopusCheckResultWithFindings(
 			"The following variables and deployment logs appear to contain personally identifiable information (PII). "+
 				"Anyone who can view them can read it. Remove it, or move it into sensitive variables "+
 				"(note these may include false positives). Types can be excluded with the potentialPIIIgnoreTypes option; "+
-				"the entity codes are documented at "+piiEntitiesURL+":\n"+strings.Join(messages, "\n"),
+				"the entity codes are documented at "+piiEntitiesURL,
+			allFindings,
 			o.Id(),
 			"",
-			checks.Warning,
+			PotentialPIISeverity,
 			checks.Security), nil
 	}
 

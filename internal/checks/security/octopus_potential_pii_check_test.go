@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 )
 
 // All values below are made up. The card number is a well known test number, and the SSN is one the US Social
@@ -35,7 +37,7 @@ func TestPIIScanVariableFindsPII(t *testing.T) {
 		{name: "Contact", value: "jane.doe@example.com, card 4111111111111111", expected: []string{"v: CREDIT_CARD", "v: EMAIL_ADDRESS"}},
 	} {
 		t.Run(tc.name+"="+tc.value, func(t *testing.T) {
-			messages := scanner.scanVariable("v", tc.name, tc.value)
+			messages := findingStrings(scanner.scanVariable("v", tc.name, tc.value))
 			if !reflect.DeepEqual(messages, tc.expected) {
 				t.Fatalf("expected %v, got %v", tc.expected, messages)
 			}
@@ -62,7 +64,7 @@ func TestPIIScanVariableIgnoresNoise(t *testing.T) {
 		{name: "jane.doe@example.com", value: "true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if messages := scanner.scanVariable("v", tc.name, tc.value); len(messages) != 0 {
+			if messages := findingStrings(scanner.scanVariable("v", tc.name, tc.value)); len(messages) != 0 {
 				t.Fatalf("expected no findings for %s = %s, got %v", tc.name, tc.value, messages)
 			}
 		})
@@ -82,7 +84,7 @@ func TestPIIScanLogReportsLines(t *testing.T) {
 		"10:22:07   Info     |   SSN 078-05-1120",
 	}, "\n")
 
-	messages := scanner.scanLog("log", log)
+	messages := findingStrings(scanner.scanLog("log", log))
 
 	// The byte count on line 4 passes the SSN checks, but undelimited SSNs are not reported in logs, and the
 	// timestamp on line 5 scores too low as a phone number
@@ -103,7 +105,7 @@ func TestPIIScanLogLimitsExamples(t *testing.T) {
 		lines = append(lines, "Notifying user"+strconv.Itoa(i)+"@example.com")
 	}
 
-	messages := scanner.scanLog("log", strings.Join(lines, "\n"))
+	messages := findingStrings(scanner.scanLog("log", strings.Join(lines, "\n")))
 
 	expected := []string{"log: EMAIL_ADDRESS (lines 1, 2, 3, 4, 5 and 3 more)"}
 	if !reflect.DeepEqual(messages, expected) {
@@ -114,21 +116,24 @@ func TestPIIScanLogLimitsExamples(t *testing.T) {
 func TestPIIPrintsValuesOnlyWhenAsked(t *testing.T) {
 	const email = "ops-team@example.com"
 
-	hidden := defaultPIIScanner(false).scanVariable("v", "Notify.Email", email)
+	hidden := findingStrings(defaultPIIScanner(false).scanVariable("v", "Notify.Email", email))
 	if len(hidden) != 1 || strings.Contains(hidden[0], email) {
 		t.Fatalf("expected one finding without the value, got %v", hidden)
 	}
 
-	shown := defaultPIIScanner(true).scanVariable("v", "Notify.Email", email)
+	shown := findingStrings(defaultPIIScanner(true).scanVariable("v", "Notify.Email", email))
 	expected := []string{`v: EMAIL_ADDRESS "ops-team@example.com"`}
 	if !reflect.DeepEqual(shown, expected) {
 		t.Fatalf("expected %v, got %v", expected, shown)
 	}
 
-	// Each distinct value is listed once
+	// Each distinct value is reported once, with the lines it appears on
 	log := "by jane.doe@example.com\nby jane.doe@example.com\nby john.smith@example.org"
-	shown = defaultPIIScanner(true).scanLog("log", log)
-	expected = []string{`log: EMAIL_ADDRESS (lines 1, 2, 3) "jane.doe@example.com", "john.smith@example.org"`}
+	shown = findingStrings(defaultPIIScanner(true).scanLog("log", log))
+	expected = []string{
+		`log: EMAIL_ADDRESS (lines 1, 2) "jane.doe@example.com"`,
+		`log: EMAIL_ADDRESS (line 3) "john.smith@example.org"`,
+	}
 	if !reflect.DeepEqual(shown, expected) {
 		t.Fatalf("expected %v, got %v", expected, shown)
 	}
@@ -137,23 +142,23 @@ func TestPIIPrintsValuesOnlyWhenAsked(t *testing.T) {
 func TestPIIScannerSettings(t *testing.T) {
 	// Ignored types are matched regardless of case and spacing
 	scanner := newPIIScanner(0.5, []string{" email_address "}, false)
-	if messages := scanner.scanVariable("v", "Notify.Email", "ops-team@example.com"); len(messages) != 0 {
+	if messages := findingStrings(scanner.scanVariable("v", "Notify.Email", "ops-team@example.com")); len(messages) != 0 {
 		t.Fatalf("expected email addresses to be ignored, got %v", messages)
 	}
 
 	// A higher minimum score drops a bare email, which scores 0.5, but keeps a checksum-verified card number
 	scanner = newPIIScanner(0.9, nil, false)
-	if messages := scanner.scanVariable("v", "Contact", "jane.doe@example.com"); len(messages) != 0 {
+	if messages := findingStrings(scanner.scanVariable("v", "Contact", "jane.doe@example.com")); len(messages) != 0 {
 		t.Fatalf("expected the bare email to score below 0.9, got %v", messages)
 	}
-	if messages := scanner.scanVariable("v", "Payment", "4111 1111 1111 1111"); len(messages) != 1 {
+	if messages := findingStrings(scanner.scanVariable("v", "Payment", "4111 1111 1111 1111")); len(messages) != 1 {
 		t.Fatalf("expected the card number to be reported, got %v", messages)
 	}
 
 	// Ignoring every type is allowed, and finds nothing
 	all := getPIIEngine().SupportedEntities("en")
 	scanner = newPIIScanner(0, all, false)
-	if messages := scanner.scanVariable("v", "Customer.Card", "4111 1111 1111 1111"); len(messages) != 0 {
+	if messages := findingStrings(scanner.scanVariable("v", "Customer.Card", "4111 1111 1111 1111")); len(messages) != 0 {
 		t.Fatalf("expected no findings when every type is ignored, got %v", messages)
 	}
 }
@@ -211,7 +216,7 @@ func TestPIIScanLogIgnoresPackageReferences(t *testing.T) {
 		"Deployed by jane.doe@example.com",
 	}, "\n")
 
-	messages := defaultPIIScanner(true).scanLog("log", log)
+	messages := findingStrings(defaultPIIScanner(true).scanLog("log", log))
 
 	expected := []string{`log: EMAIL_ADDRESS (line 4) "jane.doe@example.com"`}
 	if !reflect.DeepEqual(messages, expected) {
@@ -228,7 +233,7 @@ func TestPIIScanLogIgnoresServiceNowNumbers(t *testing.T) {
 		"Request REQ0012345 for requested item RITM0012345",
 	}, "\n")
 
-	if messages := defaultPIIScanner(true).scanLog("log", log); len(messages) != 0 {
+	if messages := findingStrings(defaultPIIScanner(true).scanLog("log", log)); len(messages) != 0 {
 		t.Fatalf("expected ServiceNow numbers to be ignored, got %v", messages)
 	}
 }
@@ -254,9 +259,42 @@ func TestPIIServiceNowAllowListIsAnchored(t *testing.T) {
 	}
 
 	// A real voter ID is still reported
-	messages := defaultPIIScanner(true).scanVariable("v", "Voter.Epic", "ABC1234567")
+	messages := findingStrings(defaultPIIScanner(true).scanVariable("v", "Voter.Epic", "ABC1234567"))
 	expected := []string{`v: IN_VOTER "ABC1234567"`}
 	if !reflect.DeepEqual(messages, expected) {
 		t.Fatalf("expected %v, got %v", expected, messages)
+	}
+}
+
+// TestPIIFindingFields checks that the source, type, lines and value are reported in separate fields, which the
+// JSON report relies on.
+func TestPIIFindingFields(t *testing.T) {
+	lines := []string{}
+	for i := 1; i <= 7; i++ {
+		lines = append(lines, "Notifying jane.doe@example.com")
+	}
+	log := strings.Join(lines, "\n")
+
+	hidden := defaultPIIScanner(false).scanLog("Deployment log", log)
+	expected := []checks.OctopusCheckFinding{{
+		SourceDescription: "Deployment log",
+		Type:              "EMAIL_ADDRESS",
+		Lines:             []int{1, 2, 3, 4, 5, 6, 7},
+	}}
+	if !reflect.DeepEqual(hidden, expected) {
+		t.Fatalf("expected %+v, got %+v", expected, hidden)
+	}
+
+	shown := defaultPIIScanner(true).scanLog("Deployment log", log)
+	expected[0].Value = "jane.doe@example.com"
+	if !reflect.DeepEqual(shown, expected) {
+		t.Fatalf("expected %+v, got %+v", expected, shown)
+	}
+
+	// Variable values are a single line, so no lines are reported
+	variable := defaultPIIScanner(false).scanVariable("Project \"Web\" variable \"Notify.Email\"", "Notify.Email", "ops-team@example.com")
+	expected = []checks.OctopusCheckFinding{{SourceDescription: "Project \"Web\" variable \"Notify.Email\"", Type: "EMAIL_ADDRESS"}}
+	if !reflect.DeepEqual(variable, expected) {
+		t.Fatalf("expected %+v, got %+v", expected, variable)
 	}
 }

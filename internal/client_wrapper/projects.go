@@ -5,6 +5,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/excluder"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/logging"
 	"github.com/samber/lo"
 	"go.uber.org/zap"
 )
@@ -53,7 +54,7 @@ func GetProjectsWithFilter(client newclient.Client, spaceID string, excludeProje
 	}
 
 	if allProjects, err := GetProjects(maxItems, client, spaceID); err != nil {
-		zap.L().Error("Failed to get projects", zap.Error(err))
+		logging.VerboseError("Failed to get projects", zap.Error(err))
 		return nil, err
 	} else {
 		defaultExcluder := excluder.DefaultExcluder{}
@@ -68,7 +69,7 @@ func GetNamedProjects(client newclient.Client, spaceID string, excludeProjectsEx
 
 	for _, projectName := range excludeProjectsExcept {
 		if project, err := GetProjectByName(projectName, client, spaceID); err != nil {
-			zap.L().Error("Failed to get project with name "+projectName, zap.Error(err))
+			logging.VerboseError("Failed to get project with name "+projectName, zap.Error(err))
 			return nil, err
 		} else {
 			projects = append(projects, project...)

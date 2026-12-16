@@ -2,15 +2,13 @@ package security
 
 import (
 	"errors"
-	"fmt"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/logging"
 	blconfig "github.com/betterleaks/betterleaks/v2/config"
 	"github.com/betterleaks/betterleaks/v2/scan"
 	"github.com/hayageek/threadsafe"
@@ -18,6 +16,10 @@ import (
 )
 
 const OctoLintPotentialSecrets = "OctoLintPotentialSecrets"
+
+// PotentialSecretsSeverity is the severity reported when suspected secrets are found. It is well above checks.Error
+// so that exposed secrets rank above every other finding.
+const PotentialSecretsSeverity = 100
 
 // secretNamedVariableRegex matches a "Name = Value" fragment when the name contains a word that suggests a
 // credential, and captures the value. The value must be 8 to 250 characters with no whitespace, and must run to
@@ -124,15 +126,16 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 
 	logScanner, variableScanner, err := getSecretScanners()
 	if err != nil {
-		zap.L().Error("Failed to create the secret scanner in check "+o.Id(), zap.Error(err))
+		logging.VerboseError("Failed to create the secret scanner in check "+o.Id(), zap.Error(err))
 		return nil, err
 	}
 
-	findings := threadsafe.NewSlice[string]()
+	findings := threadsafe.NewSlice[checks.OctopusCheckFinding]()
 
-	findingsAdder := func(scanner *scan.Scanner) func(string, string) {
-		return func(location string, content string) {
+	findingsAdder := func(scanner *scan.Scanner) func(string, string, string) {
+		return func(location string, sourceID string, content string) {
 			for _, f := range scanForSecrets(scanner, location, content, o.config.PrintPotentialSecrets) {
+				f.SourceID = sourceID
 				findings.Append(f)
 			}
 		}
@@ -155,27 +158,28 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 	err = walker.walk(concurrency, spaceTextVisitor{
 		// Scanning "name = value" rather than the bare value lets rules that rely on a key name (e.g. "api_key")
 		// match, which they can't when they only see the value.
-		variable: func(location string, name string, value string) {
-			addVariableFindings(location, name+" = "+value)
+		variable: func(location string, sourceID string, name string, value string) {
+			addVariableFindings(location, sourceID, name+" = "+value)
 		},
 		log: addLogFindings,
 	})
 
 	if err != nil {
-		zap.L().Error("Failed to scan for secrets in check "+o.Id(), zap.Error(err))
+		logging.VerboseError("Failed to scan for secrets in check "+o.Id(), zap.Error(err))
 		return o.errorHandler.HandleError(o.Id(), checks.Security, err)
 	}
 
 	if findings.Length() > 0 {
-		messages := findings.Values()
-		sort.Strings(messages)
+		allFindings := findings.Values()
+		checks.SortFindings(allFindings)
 
-		return checks.NewOctopusCheckResultImpl(
+		return checks.NewOctopusCheckResultWithFindings(
 			"The following values look like secrets stored in plain text. Move secrets into sensitive variables, "+
-				"and rotate any secret that has been exposed (note these may include false positives):\n"+strings.Join(messages, "\n"),
+				"and rotate any secret that has been exposed (note these may include false positives)",
+			allFindings,
 			o.Id(),
 			"",
-			checks.Warning,
+			PotentialSecretsSeverity,
 			checks.Security), nil
 	}
 
@@ -187,33 +191,36 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 		checks.Security), nil
 }
 
-// scanForSecrets returns one message per secret found in content. Messages identify where the secret is and which
-// rule matched it. They only include the secret itself when printValues is true, because the report may be shared
+// scanForSecrets returns one finding per secret found in content, identifying where the secret is and which rule
+// matched it. Findings only include the secret itself when printValues is true, because the report may be shared
 // or saved to a file.
-func scanForSecrets(scanner *scan.Scanner, location string, content string, printValues bool) []string {
-	messages := []string{}
+func scanForSecrets(scanner *scan.Scanner, location string, content string, printValues bool) []checks.OctopusCheckFinding {
+	findings := []checks.OctopusCheckFinding{}
 	seen := map[string]bool{}
+	multiLine := strings.Contains(content, "\n")
 
-	for _, finding := range scanner.ScanString(content) {
-		message := location + ": " + finding.RuleID
-		if finding.Location.StartLine > 0 && strings.Contains(content, "\n") {
-			message += fmt.Sprintf(" (line %d)", finding.Location.StartLine)
+	for _, match := range scanner.ScanString(content) {
+		finding := checks.OctopusCheckFinding{
+			SourceDescription: location,
+			Type:              match.RuleID,
+		}
+		if match.Location.StartLine > 0 && multiLine {
+			finding.Lines = []int{match.Location.StartLine}
 		}
 		if printValues {
-			value := finding.Match.Value
-			if value == "" {
-				value = finding.Match.Full
+			finding.Value = match.Match.Value
+			if finding.Value == "" {
+				finding.Value = match.Match.Full
 			}
-			// Quoting keeps each finding on one line, even if the value contains line breaks
-			message += " " + strconv.Quote(value)
 		}
 
 		// The same secret can match more than once, e.g. after decoding
-		if !seen[message] {
-			seen[message] = true
-			messages = append(messages, message)
+		key := finding.String()
+		if !seen[key] {
+			seen[key] = true
+			findings = append(findings, finding)
 		}
 	}
 
-	return messages
+	return findings
 }
