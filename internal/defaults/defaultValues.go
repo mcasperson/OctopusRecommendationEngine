@@ -35,6 +35,10 @@ const MaxDebugVariablesProjects = 100
 // MaxUnusedUsers is 0, so every user is checked by default. Each user costs one small audit log request, and only
 // checking some users could miss an unused account.
 const MaxUnusedUsers = 0
+
+// MaxLocalAdminHealthChecks is how many recent health check tasks are read. Machine policies health check machines
+// regularly, so the most recent checks usually include every machine.
+const MaxLocalAdminHealthChecks = 100
 const MaxPotentialPIIProjects = 100
 const MaxPotentialPIITenants = 100
 const MaxPotentialPIIDeploymentLogs = 50
