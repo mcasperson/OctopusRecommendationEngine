@@ -59,12 +59,12 @@ func (o OctopusUnrotatedAccountsCheck) Execute(concurrency int) (checks.OctopusC
 
 		zap.L().Debug(o.Id() + " " + fmt.Sprintf("%.2f", float32(i+1)/float32(len(allAccounts))*100) + "% complete")
 
-		// Skip OIDC accounts
-		if m.GetAccountType() == "AmazonWebServicesOidcAccount" {
-			continue
-		}
-
-		if m.GetAccountType() == "AzureOidc" {
+		// OIDC accounts have no stored credential to rotate
+		if slices.Contains([]accounts.AccountType{
+			accounts.AccountTypeAwsOIDC,
+			accounts.AccountTypeAzureOIDC,
+			accounts.AccountTypeGenericOIDCAccount,
+		}, m.GetAccountType()) {
 			continue
 		}
 
