@@ -151,13 +151,14 @@ OuterLoop:
 	if len(duplicateVars) > 0 {
 		findings := []checks.OctopusCheckFinding{}
 		for _, variable := range duplicateVars {
+			// Both projects and their matching variables, in the same order in each list
 			findings = append(findings, checks.OctopusCheckFinding{
-				SourceID:          variable.project1.ID,
-				SourceDescription: variable.project1.Name + "/" + variable.variable1.Name,
-				// The variable in the other project with the same value
-				DestinationID:          variable.project2.ID,
-				DestinationDescription: variable.project2.Name + "/" + variable.variable2.Name,
-				Type:                   "duplicated-variable",
+				SourceIDs: []string{variable.project1.ID, variable.project2.ID},
+				Descriptions: []string{
+					variable.project1.Name + "/" + variable.variable1.Name,
+					variable.project2.Name + "/" + variable.variable2.Name,
+				},
+				Type: "duplicated-variable",
 			})
 		}
 		checks.SortFindings(findings)
@@ -167,7 +168,7 @@ OuterLoop:
 			findings,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Info,
 			checks.Organization), nil
 	}
 

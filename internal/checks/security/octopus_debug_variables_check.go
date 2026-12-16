@@ -18,6 +18,11 @@ import (
 
 const OctoLintDebugVariablesEnabled = "OctoLintDebugVariablesEnabled"
 
+// DebugVariablesSeverity is the severity reported when debug variable logging is turned on. It is below the default
+// minimum severity of the report (checks.Warning), so it is only shown when the report is run with a lower
+// -minSeverity.
+const DebugVariablesSeverity = 5
+
 // debugVariables write variables into the task log when set to true. OctopusPrintVariables logs every variable
 // before it is evaluated, and OctopusPrintEvaluatedVariables logs every variable after evaluation, so the log shows
 // values that were never meant to be printed, such as connection strings stored as plain variables. Octopus has
@@ -133,7 +138,7 @@ func (o OctopusDebugVariablesCheck) Execute(concurrency int) (checks.OctopusChec
 			allFindings,
 			o.Id(),
 			"",
-			checks.Warning,
+			DebugVariablesSeverity,
 			checks.Security), nil
 	}
 

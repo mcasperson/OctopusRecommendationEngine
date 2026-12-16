@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 )
 
 // secureWebPortal matches the Octopus defaults, plus HSTS turned on.
@@ -28,7 +26,6 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 		hstsHeaderSeen bool
 		// Each expected finding is identified by a fragment of its message
 		expected []string
-		severity int
 	}{
 		{
 			name:    "secure settings",
@@ -40,14 +37,12 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 			change:   func(s *webPortalSecurity) { s.CorsWhitelist = "*" },
 			isHttps:  true,
 			expected: []string{"CORS allows all origins"},
-			severity: checks.Warning,
 		},
 		{
 			name:     "CORS wildcard within a list",
 			change:   func(s *webPortalSecurity) { s.CorsWhitelist = "https://a.example.com, * ,https://b.example.com" },
 			isHttps:  true,
 			expected: []string{"CORS allows all origins"},
-			severity: checks.Warning,
 		},
 		{
 			name:    "CORS with specific origins",
@@ -61,7 +56,6 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 			},
 			isHttps:  true,
 			expected: []string{"Framing is allowed from any site"},
-			severity: checks.Warning,
 		},
 		{
 			// Octopus sends "deny" when allow-from is empty, so this is safe
@@ -89,14 +83,12 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 			change:   func(s *webPortalSecurity) { s.ContentSecurityPolicyEnabled = false },
 			isHttps:  true,
 			expected: []string{"Content-Security-Policy header is turned off"},
-			severity: checks.Warning,
 		},
 		{
 			name:     "HSTS turned off",
 			change:   func(s *webPortalSecurity) { s.HttpStrictTransportSecurityEnabled = false },
 			isHttps:  true,
 			expected: []string{"(HSTS) header is turned off"},
-			severity: checks.Info,
 		},
 		{
 			name:           "HSTS turned off but added in front of Octopus",
@@ -115,7 +107,6 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 			change:   func(s *webPortalSecurity) { s.HttpStrictTransportSecurityMaxAge = 86400 },
 			isHttps:  true,
 			expected: []string{"HSTS max-age is 86400 seconds"},
-			severity: checks.Info,
 		},
 		{
 			name:    "HSTS max-age of exactly six months",
@@ -127,14 +118,12 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 			change:   func(s *webPortalSecurity) { s.ReferrerPolicy = "unsafe-url" },
 			isHttps:  true,
 			expected: []string{"Referrer-Policy is \"unsafe-url\""},
-			severity: checks.Info,
 		},
 		{
 			name:     "referrer policy no-referrer-when-downgrade",
 			change:   func(s *webPortalSecurity) { s.ReferrerPolicy = "No-Referrer-When-Downgrade" },
 			isHttps:  true,
 			expected: []string{"Referrer-Policy is \"No-Referrer-When-Downgrade\""},
-			severity: checks.Info,
 		},
 		{
 			// No header means browsers use their default, strict-origin-when-cross-origin
@@ -150,7 +139,6 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 			},
 			isHttps:  true,
 			expected: []string{"CORS allows all origins", "(HSTS) header is turned off"},
-			severity: checks.Warning,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -163,19 +151,13 @@ func TestEvaluateWebPortalSecurity(t *testing.T) {
 				t.Fatalf("expected %d findings, got %d: %v", len(tc.expected), len(findings), findings)
 			}
 
-			severity := checks.Info
 			for i, expected := range tc.expected {
-				if !strings.Contains(findings[i].finding.Details, expected) {
-					t.Fatalf("expected finding %d to contain %q, got %q", i, expected, findings[i].finding.Details)
+				if !strings.Contains(findings[i].Details, expected) {
+					t.Fatalf("expected finding %d to contain %q, got %q", i, expected, findings[i].Details)
 				}
-				if findings[i].finding.SourceID != webPortalSourceID || findings[i].finding.Type == "" {
-					t.Fatalf("expected finding %d to have the web portal source ID and a type, got %+v", i, findings[i].finding)
+				if findings[i].SourceID != webPortalSourceID || findings[i].Type == "" {
+					t.Fatalf("expected finding %d to have the web portal source ID and a type, got %+v", i, findings[i])
 				}
-				severity = max(severity, findings[i].severity)
-			}
-
-			if len(tc.expected) != 0 && severity != tc.severity {
-				t.Fatalf("expected the highest severity to be %d, got %d", tc.severity, severity)
 			}
 		})
 	}

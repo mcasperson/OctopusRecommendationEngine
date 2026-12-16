@@ -101,7 +101,7 @@ func (o OctopusUnrotatedAccountsCheck) Execute(concurrency int) (checks.OctopusC
 			uneditedAccounts,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.High,
 			checks.Security), nil
 	}
 

@@ -68,7 +68,7 @@ func (o OctopusInsecureSubscriptionsCheck) Execute(concurrency int) (checks.Octo
 			insecureItems,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Error,
 			checks.Security), nil
 	}
 

@@ -77,27 +77,27 @@ func TestSortFindings(t *testing.T) {
 	}
 }
 
-// A finding that relates two resources, such as a variable duplicated in two projects, shows both.
-func TestFindingWithDestination(t *testing.T) {
+// A finding that describes several resources separately, such as a variable duplicated in two projects, shows each
+// of them.
+func TestFindingWithDescriptions(t *testing.T) {
 	finding := OctopusCheckFinding{
-		SourceID:               "Projects-1",
-		SourceDescription:      "Cart/MONGO_DB_HOSTNAME",
-		DestinationID:          "Projects-2",
-		DestinationDescription: "Orders/MONGO_DB_HOSTNAME",
-		Type:                   "duplicated-variable",
+		SourceIDs:    []string{"Projects-1", "Projects-2"},
+		Descriptions: []string{"Cart/MONGO_DB_HOSTNAME", "Orders/MONGO_DB_HOSTNAME"},
+		Type:         "duplicated-variable",
 	}
 
-	expected := "Cart/MONGO_DB_HOSTNAME: duplicated-variable -> Orders/MONGO_DB_HOSTNAME"
+	expected := "Cart/MONGO_DB_HOSTNAME, Orders/MONGO_DB_HOSTNAME: duplicated-variable"
 	if got := finding.String(); got != expected {
 		t.Fatalf("expected %q, got %q", expected, got)
 	}
 
+	// Findings are sorted by their descriptions when they have no single source description
 	findings := []OctopusCheckFinding{
-		{SourceDescription: "Cart/X", Type: "duplicated-variable", DestinationDescription: "User/X"},
-		{SourceDescription: "Cart/X", Type: "duplicated-variable", DestinationDescription: "Orders/X"},
+		{Descriptions: []string{"Cart/X", "User/X"}, Type: "duplicated-variable"},
+		{Descriptions: []string{"Cart/X", "Orders/X"}, Type: "duplicated-variable"},
 	}
 	SortFindings(findings)
-	if findings[0].DestinationDescription != "Orders/X" {
-		t.Fatalf("expected findings with the same source to be ordered by destination, got %+v", findings)
+	if findings[0].Descriptions[1] != "Orders/X" {
+		t.Fatalf("expected findings to be ordered by their descriptions, got %+v", findings)
 	}
 }

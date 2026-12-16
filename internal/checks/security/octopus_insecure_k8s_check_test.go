@@ -42,7 +42,7 @@ func TestInsecureK8s(t *testing.T) {
 		}
 
 		// Assert
-		if result == nil || result.Severity() != checks.Warning {
+		if result == nil || result.Severity() != checks.Error {
 			return errors.New("check should have failed")
 		}
 

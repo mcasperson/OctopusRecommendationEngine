@@ -99,7 +99,7 @@ func (o OctopusInsecureFeedsCheck) Execute(concurrency int) (checks.OctopusCheck
 			insecureFeeds,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Error,
 			checks.Security), nil
 	}
 

@@ -177,7 +177,7 @@ func (o OctopusSha1CertificatesCheck) Execute(concurrency int) (checks.OctopusCh
 			findings,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Error,
 			checks.Security), nil
 	}
 

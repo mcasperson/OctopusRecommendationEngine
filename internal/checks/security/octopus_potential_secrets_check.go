@@ -17,10 +17,6 @@ import (
 
 const OctoLintPotentialSecrets = "OctoLintPotentialSecrets"
 
-// PotentialSecretsSeverity is the severity reported when suspected secrets are found. It is well above checks.Error
-// so that exposed secrets rank above every other finding.
-const PotentialSecretsSeverity = 100
-
 // secretNamedVariableRegex matches a "Name = Value" fragment when the name contains a word that suggests a
 // credential, and captures the value. The value must be 8 to 250 characters with no whitespace, and must run to
 // the end of the fragment, so multi-line values and values containing spaces are not matched. The scanner
@@ -179,7 +175,8 @@ func (o OctopusPotentialSecretsCheck) Execute(concurrency int) (checks.OctopusCh
 			allFindings,
 			o.Id(),
 			"",
-			PotentialSecretsSeverity,
+			// Exposed secrets rank above every other finding
+			checks.Critical,
 			checks.Security), nil
 	}
 

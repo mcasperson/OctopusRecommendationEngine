@@ -22,10 +22,6 @@ const piiEntitiesURL = "https://pkg.go.dev/github.com/hoophq/alcatraz/entities"
 
 const OctoLintPotentialPII = "OctoLintPotentialPII"
 
-// PotentialPIISeverity is the severity reported when suspected PII is found. It is well above checks.Error, and
-// below PotentialSecretsSeverity, so that exposed PII ranks above every other finding except secrets.
-const PotentialPIISeverity = 80
-
 // piiTypeMinimumScores raises the minimum score for PII types that are noisy in Octopus data. Deployment logs and
 // variables are full of 10 digit numbers, such as Unix timestamps, that score 0.5 as phone numbers. A phone
 // number preceded by a word like "phone" or "mobile" scores 0.85, so requiring more than 0.5 keeps labelled
@@ -329,7 +325,8 @@ func (o OctopusPotentialPIICheck) Execute(concurrency int) (checks.OctopusCheckR
 			allFindings,
 			o.Id(),
 			"",
-			PotentialPIISeverity,
+			// Exposed PII ranks above every other finding except secrets, which are checks.Critical
+			checks.Severe,
 			checks.Security), nil
 	}
 

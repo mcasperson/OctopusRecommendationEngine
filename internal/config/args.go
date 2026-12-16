@@ -29,6 +29,9 @@ type OctolintConfig struct {
 	// OutputFormat selects the format of the generated report. It is either OutputFormatText or OutputFormatJSON.
 	OutputFormat string
 
+	// MinSeverity is the lowest severity included in the report. Results below it are left out.
+	MinSeverity int
+
 	// PrintPotentialSecrets includes the values of suspected secrets in the report. It does not print PII values;
 	// see PrintPotentialPII. Off by default, because the report may be shared or saved to a file.
 	PrintPotentialSecrets bool

@@ -56,8 +56,8 @@ func TestPerpetualApiKeys(t *testing.T) {
 		}
 
 		// Assert
-		if result.Severity() != checks.Warning {
-			return errors.New("Check should have returned a warning")
+		if result.Severity() != checks.Error {
+			return errors.New("Check should have returned an error")
 		}
 
 		return nil

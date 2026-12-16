@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/args"
-	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/entry"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/reporters"
@@ -28,9 +27,9 @@ func main() {
 	var reporter reporters.OctopusCheckReporter
 
 	if strings.EqualFold(octolintConfig.OutputFormat, config.OutputFormatJSON) {
-		reporter = reporters.NewOctopusJsonCheckReporter(checks.Warning)
+		reporter = reporters.NewOctopusJsonCheckReporter(octolintConfig.MinSeverity)
 	} else {
-		reporter = reporters.NewOctopusPlainCheckReporter(checks.Warning)
+		reporter = reporters.NewOctopusPlainCheckReporter(octolintConfig.MinSeverity)
 	}
 
 	report, err := reporter.Generate(results)

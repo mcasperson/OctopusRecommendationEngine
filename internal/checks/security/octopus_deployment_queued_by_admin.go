@@ -162,7 +162,7 @@ func (o OctopusDeploymentQueuedByAdminCheck) Execute(concurrency int) (checks.Oc
 			findings,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Error,
 			checks.Security), nil
 	}
 

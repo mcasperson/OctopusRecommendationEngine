@@ -83,7 +83,7 @@ func (o OctopusInsecureK8sCheck) Execute(concurrency int) (checks.OctopusCheckRe
 			insecureMachines,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Error,
 			checks.Security), nil
 	}
 

@@ -38,25 +38,17 @@ type webPortalXFrame struct {
 	XFrameOptions         string `json:"XFrameOptions"`
 }
 
-// webPortalFinding is one problem with the web portal settings, and its severity.
-type webPortalFinding struct {
-	severity int
-	finding  checks.OctopusCheckFinding
-}
-
 // webPortalSourceID is the ID of the web portal configuration section, used as the source of every finding.
 const webPortalSourceID = "webportal"
 
-func newWebPortalFinding(severity int, findingType string, value string, details string) webPortalFinding {
-	return webPortalFinding{
-		severity: severity,
-		finding: checks.OctopusCheckFinding{
-			SourceID:          webPortalSourceID,
-			SourceDescription: "Web portal settings",
-			Type:              findingType,
-			Value:             value,
-			Details:           details,
-		},
+// newWebPortalFinding returns a finding for one problem with the web portal settings.
+func newWebPortalFinding(findingType string, value string, details string) checks.OctopusCheckFinding {
+	return checks.OctopusCheckFinding{
+		SourceID:          webPortalSourceID,
+		SourceDescription: "Web portal settings",
+		Type:              findingType,
+		Value:             value,
+		Details:           details,
 	}
 }
 
@@ -112,20 +104,14 @@ func (o OctopusWebPortalSecurityCheck) Execute(concurrency int) (checks.OctopusC
 			checks.Security), nil
 	}
 
-	severity := checks.Info
-	results := []checks.OctopusCheckFinding{}
-	for _, f := range findings {
-		severity = max(severity, f.severity)
-		results = append(results, f.finding)
-	}
-	checks.SortFindings(results)
+	checks.SortFindings(findings)
 
 	return checks.NewOctopusCheckResultWithFindings(
 		"The following web portal settings weaken browser protections. Change them under Configuration > Settings > Web Portal",
-		results,
+		findings,
 		o.Id(),
 		"",
-		severity,
+		checks.High,
 		checks.Security), nil
 }
 
@@ -149,12 +135,12 @@ func (o OctopusWebPortalSecurityCheck) hstsHeaderSeen() bool {
 
 // evaluateWebPortalSecurity returns the problems with the web portal settings. isHttps is whether Octopus is reached
 // over HTTPS, and hstsHeaderSeen is whether an HSTS header was found on a real response.
-func evaluateWebPortalSecurity(security webPortalSecurity, isHttps bool, hstsHeaderSeen bool) []webPortalFinding {
-	findings := []webPortalFinding{}
+func evaluateWebPortalSecurity(security webPortalSecurity, isHttps bool, hstsHeaderSeen bool) []checks.OctopusCheckFinding {
+	findings := []checks.OctopusCheckFinding{}
 
 	for _, origin := range strings.Split(security.CorsWhitelist, ",") {
 		if strings.TrimSpace(origin) == "*" {
-			findings = append(findings, newWebPortalFinding(checks.Warning, "cors-allows-all-origins", security.CorsWhitelist,
+			findings = append(findings, newWebPortalFinding("cors-allows-all-origins", security.CorsWhitelist,
 				"CORS allows all origins (\"*\"), so any website can make API requests from a signed in user's browser and read the responses. List the specific origins that need access, or leave it empty to turn CORS off."))
 			break
 		}
@@ -165,23 +151,23 @@ func evaluateWebPortalSecurity(security webPortalSecurity, isHttps bool, hstsHea
 	// Octopus Server source). Any other combination results in a restrictive header.
 	if strings.EqualFold(strings.TrimSpace(security.XOptions.XFrameOptions), "None") &&
 		strings.TrimSpace(security.XOptions.XFrameOptionAllowFrom) == "*" {
-		findings = append(findings, newWebPortalFinding(checks.Warning, "framing-allowed-from-any-site", security.XOptions.XFrameOptionAllowFrom,
+		findings = append(findings, newWebPortalFinding("framing-allowed-from-any-site", security.XOptions.XFrameOptionAllowFrom,
 			"Framing is allowed from any site (X-Frame-Options \"None\" with allow-from \"*\"), so the portal can be embedded in another page for clickjacking. Set X-Frame-Options to SameOrigin or Deny."))
 	}
 
 	if !security.ContentSecurityPolicyEnabled {
-		findings = append(findings, newWebPortalFinding(checks.Warning, "csp-disabled", "",
+		findings = append(findings, newWebPortalFinding("csp-disabled", "",
 			"The Content-Security-Policy header is turned off, removing a defense against cross-site scripting. It is on by default, but servers upgraded from old versions may have it off."))
 	}
 
 	if isHttps {
 		if !security.HttpStrictTransportSecurityEnabled {
 			if !hstsHeaderSeen {
-				findings = append(findings, newWebPortalFinding(checks.Info, "hsts-disabled", "",
+				findings = append(findings, newWebPortalFinding("hsts-disabled", "",
 					"The Strict-Transport-Security (HSTS) header is turned off, so browsers can be downgraded to HTTP. It is off by default."))
 			}
 		} else if security.HttpStrictTransportSecurityMaxAge < minimumHstsMaxAgeSeconds {
-			findings = append(findings, newWebPortalFinding(checks.Info, "hsts-max-age-too-short", fmt.Sprint(security.HttpStrictTransportSecurityMaxAge),
+			findings = append(findings, newWebPortalFinding("hsts-max-age-too-short", fmt.Sprint(security.HttpStrictTransportSecurityMaxAge),
 				fmt.Sprintf("The HSTS max-age is %d seconds. Use at least %d seconds (six months); the default is one year.",
 					security.HttpStrictTransportSecurityMaxAge, minimumHstsMaxAgeSeconds)))
 		}
@@ -189,7 +175,7 @@ func evaluateWebPortalSecurity(security webPortalSecurity, isHttps bool, hstsHea
 
 	switch strings.ToLower(strings.TrimSpace(security.ReferrerPolicy)) {
 	case "unsafe-url", "no-referrer-when-downgrade":
-		findings = append(findings, newWebPortalFinding(checks.Info, "insecure-referrer-policy", strings.TrimSpace(security.ReferrerPolicy),
+		findings = append(findings, newWebPortalFinding("insecure-referrer-policy", strings.TrimSpace(security.ReferrerPolicy),
 			"The Referrer-Policy is \""+strings.TrimSpace(security.ReferrerPolicy)+"\", which sends full Octopus URLs to other sites. The default is \"no-referrer\"."))
 	}
 

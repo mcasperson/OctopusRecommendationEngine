@@ -7,17 +7,21 @@ import (
 	"strings"
 )
 
+// Defines some general severity levels for check results.
 const (
-	Error      int = 20
-	Warning        = 15
-	Info           = 10
-	Permission     = 5
-	Ok             = 0
+	Critical   int = 100
+	Severe         = 80
+	High           = 50
+	Error          = 20 // Action is required
+	Warning        = 15 // Housekeeping tasks should be performed, but no immediate action is required
+	Info           = 10 // No action required
+	Permission     = 5  // This is used to indicate that the check failed because the user does not have permission to access the resource, rather than a problem with the resource itself.
+	Ok             = 0  // No problems were found.
 )
 
 const (
 	Organization string = "Organization"
-	Naming       string = "Naming"
+	Naming              = "Naming"
 	Security            = "Security"
 	Performance         = "Performance"
 	Optimization        = "Optimization"
@@ -45,14 +49,17 @@ type OctopusCheckFinding struct {
 	// SourceID is the ID of the Octopus resource the problem was found in, e.g. "Deployments-123" for a deployment
 	// log, or "Projects-1" for a project variable.
 	SourceID string `json:"sourceId,omitempty"`
+	// SourceIDs lists the IDs of the Octopus resources the problem was found in, for findings that cover several
+	// resources at once, e.g. a group of tenants that are referenced together, or the projects that share a
+	// duplicated variable. SourceID is empty for these.
+	SourceIDs []string `json:"sourceIds,omitempty"`
 	// SourceDescription describes where the problem was found, e.g. `Project "Web" variable "Db.Password"` or
 	// "Deployment log for ServerTasks-1 (Deploy Web release 1.0.0 to Dev)".
-	SourceDescription string `json:"sourceDescription"`
-	// DestinationID is the ID of a second Octopus resource the problem relates the source to, e.g. the project
-	// that a duplicated variable is also defined in. It is empty for findings that involve a single resource.
-	DestinationID string `json:"destinationId,omitempty"`
-	// DestinationDescription describes the second resource, e.g. `Orders/MONGO_DB_HOSTNAME`.
-	DestinationDescription string `json:"destinationDescription,omitempty"`
+	SourceDescription string `json:"sourceDescription,omitempty"`
+	// Descriptions describes each of the resources in SourceIDs, in the same order, for findings that cover
+	// several resources and describe them separately, e.g. the variables in each project that are duplicates.
+	// SourceDescription is empty for these.
+	Descriptions []string `json:"descriptions,omitempty"`
 	// Type is what was found, e.g. "aws-access-token" or "EMAIL_ADDRESS".
 	Type string `json:"type"`
 	// Lines are all the 1-based lines of the source the problem was found on. It is empty for single line
@@ -66,6 +73,15 @@ type OctopusCheckFinding struct {
 	Details string `json:"details,omitempty"`
 }
 
+// label is how the finding names its source in text: SourceDescription, or each of the Descriptions separated by
+// commas for findings that describe several resources separately.
+func (f OctopusCheckFinding) label() string {
+	if f.SourceDescription != "" || len(f.Descriptions) == 0 {
+		return f.SourceDescription
+	}
+	return strings.Join(f.Descriptions, ", ")
+}
+
 // maxTextLines is how many line numbers String lists before summarizing the rest, e.g. "lines 1, 2, 3, 4, 5 and
 // 300 more". A deployment log can contain the same email address on hundreds of lines, which would make the plain
 // text report unreadable. Findings always hold every line, so the JSON report lists them all.
@@ -74,7 +90,7 @@ const maxTextLines = 5
 // String formats the finding as one line of text, e.g.
 // `Deployment log for ServerTasks-1 (Deploy Web): aws-access-token (lines 12, 40 and 3 more) "AKIA..."`.
 func (f OctopusCheckFinding) String() string {
-	text := f.SourceDescription + ": " + f.Type
+	text := f.label() + ": " + f.Type
 
 	if len(f.Lines) != 0 {
 		shown := f.Lines[:min(len(f.Lines), maxTextLines)]
@@ -93,10 +109,6 @@ func (f OctopusCheckFinding) String() string {
 			text += fmt.Sprintf(" and %d more", len(f.Lines)-len(shown))
 		}
 		text += ")"
-	}
-
-	if f.DestinationDescription != "" {
-		text += " -> " + f.DestinationDescription
 	}
 
 	if f.Value != "" {
@@ -192,8 +204,8 @@ func SortFindings(findings []OctopusCheckFinding) {
 
 	sort.SliceStable(findings, func(i, j int) bool {
 		a, b := findings[i], findings[j]
-		if a.SourceDescription != b.SourceDescription {
-			return a.SourceDescription < b.SourceDescription
+		if a.label() != b.label() {
+			return a.label() < b.label()
 		}
 		if a.SourceID != b.SourceID {
 			return a.SourceID < b.SourceID
@@ -203,9 +215,6 @@ func SortFindings(findings []OctopusCheckFinding) {
 		}
 		if firstLine(a) != firstLine(b) {
 			return firstLine(a) < firstLine(b)
-		}
-		if a.DestinationDescription != b.DestinationDescription {
-			return a.DestinationDescription < b.DestinationDescription
 		}
 		return a.Value < b.Value
 	})

@@ -103,7 +103,8 @@ func (o OctopusTenantsInsteadOfTagsCheck) Execute(concurrency int) (checks.Octop
 	if len(multipleTenantReferences) > 0 {
 
 		// We have to convert the comma separated list of tenant IDs into a comma separated list of tenant names.
-		// A group of tenants is not a single Octopus resource, so the findings have no source ID.
+		// A group of tenants is not a single Octopus resource, so the findings list every tenant's ID in SourceIDs,
+		// in the same order as the names in SourceDescription, rather than having a single source ID.
 		findings := []checks.OctopusCheckFinding{}
 		for _, groupedTenant := range multipleTenantReferences {
 			splitTenants := strings.Split(groupedTenant, ",")
@@ -112,6 +113,7 @@ func (o OctopusTenantsInsteadOfTagsCheck) Execute(concurrency int) (checks.Octop
 				splitTenantNames = append(splitTenantNames, o.getTenantNameById(allTenants, splitTenant))
 			}
 			findings = append(findings, checks.OctopusCheckFinding{
+				SourceIDs:         splitTenants,
 				SourceDescription: strings.Join(splitTenantNames, ", "),
 				Type:              "tenants-referenced-together",
 				Details:           "Referenced by " + strings.Join(tenantReferenceSources[groupedTenant], ", "),

@@ -92,7 +92,7 @@ func (o OctopusPerpetualApiKeysCheck) Execute(concurrency int) (checks.OctopusCh
 			perpetualApiKeys,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Error,
 			checks.Security), nil
 	}
 

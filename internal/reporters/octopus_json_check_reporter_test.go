@@ -167,18 +167,57 @@ func TestJsonReporterNoFindingsField(t *testing.T) {
 	}
 }
 
-// Findings that relate two resources include the destination fields; others omit them.
-func TestJsonReporterDestinationFields(t *testing.T) {
+// Findings that describe several resources separately list their IDs in sourceIds and their descriptions in
+// descriptions, without a single source ID or description.
+func TestJsonReporterDescriptions(t *testing.T) {
 	result := checks.NewOctopusCheckResultWithFindings(
 		"The following variables are duplicated between projects",
 		[]checks.OctopusCheckFinding{{
-			SourceID:               "Projects-1",
-			SourceDescription:      "Cart/MONGO_DB_HOSTNAME",
-			DestinationID:          "Projects-2",
-			DestinationDescription: "Orders/MONGO_DB_HOSTNAME",
-			Type:                   "duplicated-variable",
+			SourceIDs:    []string{"Projects-1", "Projects-2"},
+			Descriptions: []string{"Cart/MONGO_DB_HOSTNAME", "Orders/MONGO_DB_HOSTNAME"},
+			Type:         "duplicated-variable",
 		}},
-		"OctoLintDuplicatedVariables", "", checks.Warning, checks.Organization)
+		"OctoLintDuplicatedVariables", "", checks.Info, checks.Organization)
+
+	output, err := OctopusJsonCheckReporter{minSeverity: checks.Info}.Generate([]checks.OctopusCheckResult{result})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var report map[string][]map[string]any
+	if err := json.Unmarshal([]byte(output), &report); err != nil {
+		t.Fatal(err)
+	}
+
+	finding := report["results"][0]["findings"].([]any)[0].(map[string]any)
+
+	ids, _ := finding["sourceIds"].([]any)
+	if len(ids) != 2 || ids[0] != "Projects-1" || ids[1] != "Projects-2" {
+		t.Errorf("expected both project IDs in sourceIds, got %v", finding["sourceIds"])
+	}
+
+	descriptions, _ := finding["descriptions"].([]any)
+	if len(descriptions) != 2 || descriptions[0] != "Cart/MONGO_DB_HOSTNAME" || descriptions[1] != "Orders/MONGO_DB_HOSTNAME" {
+		t.Errorf("expected both variables in descriptions, got %v", finding["descriptions"])
+	}
+
+	for _, field := range []string{"sourceId", "sourceDescription", "destinationId", "destinationDescription", "value"} {
+		if _, ok := finding[field]; ok {
+			t.Errorf("expected no %s field, got %v", field, finding[field])
+		}
+	}
+}
+
+// Findings that cover several resources list all their IDs in sourceIds.
+func TestJsonReporterSourceIDs(t *testing.T) {
+	result := checks.NewOctopusCheckResultWithFindings(
+		"The following groups of tenants have been directly referenced more than once",
+		[]checks.OctopusCheckFinding{{
+			SourceIDs:         []string{"Tenants-1", "Tenants-2"},
+			SourceDescription: "Acme, Globex",
+			Type:              "tenants-referenced-together",
+		}},
+		"OctoLintDirectTenantReferences", "", checks.Warning, checks.Organization)
 
 	output, err := OctopusJsonCheckReporter{minSeverity: checks.Warning}.Generate([]checks.OctopusCheckResult{result})
 	if err != nil {
@@ -191,18 +230,26 @@ func TestJsonReporterDestinationFields(t *testing.T) {
 	}
 
 	finding := report["results"][0]["findings"].([]any)[0].(map[string]any)
-	for field, expected := range map[string]string{
-		"sourceId":               "Projects-1",
-		"sourceDescription":      "Cart/MONGO_DB_HOSTNAME",
-		"destinationId":          "Projects-2",
-		"destinationDescription": "Orders/MONGO_DB_HOSTNAME",
-		"type":                   "duplicated-variable",
-	} {
-		if finding[field] != expected {
-			t.Errorf("expected %s to be %q, got %v", field, expected, finding[field])
-		}
+	ids, ok := finding["sourceIds"].([]any)
+	if !ok || len(ids) != 2 || ids[0] != "Tenants-1" || ids[1] != "Tenants-2" {
+		t.Fatalf("expected both tenant IDs in sourceIds, got %v", finding["sourceIds"])
 	}
-	if _, hasValue := finding["value"]; hasValue {
-		t.Errorf("expected no value field, got %v", finding["value"])
+	if _, hasSourceID := finding["sourceId"]; hasSourceID {
+		t.Fatalf("expected no single sourceId, got %v", finding["sourceId"])
+	}
+
+	// Findings with a single source don't include the field
+	single := checks.NewOctopusCheckResultWithFindings("Heading",
+		[]checks.OctopusCheckFinding{{SourceID: "Projects-1", SourceDescription: "Web", Type: "empty-project"}},
+		"OctoLintEmptyProject", "", checks.Warning, checks.Organization)
+	output, err = OctopusJsonCheckReporter{minSeverity: checks.Warning}.Generate([]checks.OctopusCheckResult{single})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(output), &report); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasSourceIDs := report["results"][0]["findings"].([]any)[0].(map[string]any)["sourceIds"]; hasSourceIDs {
+		t.Fatal("expected no sourceIds field for a single source finding")
 	}
 }
