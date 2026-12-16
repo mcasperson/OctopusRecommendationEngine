@@ -108,6 +108,8 @@ or targets, or set to a number larger than 0 to scan a custom number of projects
 
 Use the `-outputFile` argument to save the report to a file instead of printing it to standard output, e.g. `-outputFile report.txt`.
 
+Use the `-outputFormat` argument to change the format of the report. The default is `text`. Set it to `json` to print a JSON document, e.g. `-outputFormat json`. The JSON document contains a `results` array, where each result has a `code`, `description`, `link`, `severity` and `category`.
+
 Run `octolint -h` to see all the available arguments.
 
 ## Capturing output in Octopus

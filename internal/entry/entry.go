@@ -29,14 +29,18 @@ var Version = "development"
 func Entry(octolintConfig *config.OctolintConfig) ([]checks.OctopusCheckResult, error) {
 	zap.ReplaceGlobals(createLogger(octolintConfig.Verbose))
 
+	// The spinner and the timing message write to standard output, so they are suppressed or moved to standard error
+	// when the JSON output format is enabled to keep standard output a valid JSON document.
+	jsonOutput := strings.EqualFold(octolintConfig.OutputFormat, config.OutputFormatJSON)
+
 	s := spinner.New(spinner.CharSets[9], 100*time.Millisecond)
 
-	if octolintConfig.Spinner && !octolintConfig.Verbose {
+	if octolintConfig.Spinner && !octolintConfig.Verbose && !jsonOutput {
 		s.Start()
 	}
 
 	defer func() {
-		if octolintConfig.Spinner && !octolintConfig.Verbose {
+		if octolintConfig.Spinner && !octolintConfig.Verbose && !jsonOutput {
 			s.Stop()
 		}
 	}()
@@ -95,7 +99,13 @@ func Entry(octolintConfig *config.OctolintConfig) ([]checks.OctopusCheckResult, 
 	startTime := time.Now().UnixMilli()
 	defer func() {
 		endTime := time.Now().UnixMilli()
-		fmt.Println("Report took " + fmt.Sprint((endTime-startTime)/1000) + " seconds")
+		message := "Report took " + fmt.Sprint((endTime-startTime)/1000) + " seconds"
+
+		if jsonOutput {
+			fmt.Fprintln(os.Stderr, message)
+		} else {
+			fmt.Println(message)
+		}
 	}()
 
 	checkExecutor := executor.NewOctopusCheckExecutor()

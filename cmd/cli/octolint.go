@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/args"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
+	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/config"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/entry"
 	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/reporters"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -23,7 +25,14 @@ func main() {
 		entry.ErrorExit(err.Error())
 	}
 
-	reporter := reporters.NewOctopusPlainCheckReporter(checks.Warning)
+	var reporter reporters.OctopusCheckReporter
+
+	if strings.EqualFold(octolintConfig.OutputFormat, config.OutputFormatJSON) {
+		reporter = reporters.NewOctopusJsonCheckReporter(checks.Warning)
+	} else {
+		reporter = reporters.NewOctopusPlainCheckReporter(checks.Warning)
+	}
+
 	report, err := reporter.Generate(results)
 
 	if err != nil {

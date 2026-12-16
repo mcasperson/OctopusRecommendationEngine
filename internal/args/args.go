@@ -42,6 +42,7 @@ func ParseArgs(args []string) (*config.OctolintConfig, error) {
 	flags.BoolVar(&octolintConfig.PrintPotentialSecrets, "printPotentialSecrets", false, "Include the values of suspected secrets in the report for the "+security.OctoLintPotentialSecrets+" check. PII values are only included with -printPotentialPII. By default only the location and the matching rule are reported. Anyone who can read the report will see the values.")
 	flags.BoolVar(&octolintConfig.PrintPotentialPII, "printPotentialPII", false, "Include the values of suspected personally identifiable information in the report for the "+security.OctoLintPotentialPII+" check. By default only the location and the type of PII are reported. Anyone who can read the report will see the values.")
 	flags.StringVar(&octolintConfig.OutputFile, "outputFile", "", "The path of a file to save the report to. If not set, the report is printed to standard output")
+	flags.StringVar(&octolintConfig.OutputFormat, "outputFormat", config.OutputFormatText, "The format of the report. Either "+config.OutputFormatText+" or "+config.OutputFormatJSON+". Defaults to "+config.OutputFormatText)
 	flags.IntVar(&octolintConfig.MaxEnvironments, "maxEnvironments", defaults.MaxEnvironments, "Maximum number of environments for the "+organization.OctopusEnvironmentCountCheckName+" check")
 	flags.IntVar(&octolintConfig.MaxDaysSinceLastTask, "maxDaysSinceLastTask", defaults.MaxTimeSinceLastTask, "Maximum number of days since the last project task for the "+organization.OctopusUnusedProjectsCheckName+" check")
 	flags.IntVar(&octolintConfig.MaxDuplicateVariables, "maxDuplicateVariables", defaults.MaxDuplicateVariables, "Maximum number of duplicate variables to report on for the "+organization.OctoLintDuplicatedVariables+" check. Set to 0 to report all duplicate variables.")
@@ -113,6 +114,16 @@ func ParseArgs(args []string) (*config.OctolintConfig, error) {
 
 	if err != nil {
 		return nil, err
+	}
+
+	octolintConfig.OutputFormat = strings.ToLower(strings.TrimSpace(octolintConfig.OutputFormat))
+
+	if octolintConfig.OutputFormat == "" {
+		octolintConfig.OutputFormat = config.OutputFormatText
+	}
+
+	if octolintConfig.OutputFormat != config.OutputFormatText && octolintConfig.OutputFormat != config.OutputFormatJSON {
+		return nil, errors.New("The output format \"" + octolintConfig.OutputFormat + "\" is not valid. The only valid values are " + config.OutputFormatText + " and " + config.OutputFormatJSON)
 	}
 
 	if octolintConfig.Url == "" {

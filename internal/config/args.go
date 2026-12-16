@@ -4,6 +4,12 @@ import (
 	"strings"
 )
 
+// The valid values for OctolintConfig.OutputFormat.
+const (
+	OutputFormatText = "text"
+	OutputFormatJSON = "json"
+)
+
 type OctolintConfig struct {
 	Help          bool
 	Url           string
@@ -19,6 +25,9 @@ type OctolintConfig struct {
 	ConfigPath    string
 	Verbose       bool
 	OutputFile    string
+
+	// OutputFormat selects the format of the generated report. It is either OutputFormatText or OutputFormatJSON.
+	OutputFormat string
 
 	// PrintPotentialSecrets includes the values of suspected secrets in the report. It does not print PII values;
 	// see PrintPotentialPII. Off by default, because the report may be shared or saved to a file.
