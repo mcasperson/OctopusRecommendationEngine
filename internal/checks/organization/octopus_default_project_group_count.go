@@ -67,7 +67,7 @@ func (o OctopusDefaultProjectGroupCountCheck) Execute(concurrency int) (checks.O
 				"The default project group contains "+fmt.Sprint(len(projects))+" projects. You may want to organize these projects into additional project groups.",
 				o.Id(),
 				"",
-				checks.Warning,
+				checks.Info,
 				checks.Organization), nil
 		}
 	}

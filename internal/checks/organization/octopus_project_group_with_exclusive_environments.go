@@ -141,7 +141,7 @@ func (o OctopusProjectGroupsWithExclusiveEnvironmentsCheck) Execute(concurrency 
 			findings,
 			o.Id(),
 			"",
-			checks.Warning,
+			checks.Info,
 			checks.Organization), nil
 	}
 

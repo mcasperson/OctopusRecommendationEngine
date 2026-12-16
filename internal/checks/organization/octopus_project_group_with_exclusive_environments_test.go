@@ -36,7 +36,7 @@ func TestProjectGroupsWithMutuallyExcluiveProjectLifecycles(t *testing.T) {
 		}
 
 		// Assert
-		if result.Severity() != checks.Warning {
+		if result.Severity() != checks.Info {
 			return errors.New("Check should have failed")
 		}
 

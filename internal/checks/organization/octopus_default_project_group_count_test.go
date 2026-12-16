@@ -70,8 +70,8 @@ func TestExcessiveProjectCount(t *testing.T) {
 		}
 
 		// Assert
-		if result.Severity() != checks.Warning {
-			return errors.New("Check should have produced a warning")
+		if result.Severity() != checks.Info {
+			return errors.New("Check should have produced an info result")
 		}
 
 		return nil

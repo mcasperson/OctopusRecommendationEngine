@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
-	"github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/internal/checks"
 )
 
 func TestStaticCloudCredentialFinding(t *testing.T) {
@@ -14,12 +13,11 @@ func TestStaticCloudCredentialFinding(t *testing.T) {
 		accountType string
 		// A fragment of the expected message, or empty if the account should not be reported
 		expected string
-		severity int
 	}{
-		{accountType: "AzureServicePrincipal", expected: "uses a client secret. Replace it with an Azure OpenID Connect account.", severity: checks.Info},
-		{accountType: "AmazonWebServicesAccount", expected: "uses an access key. Replace it with an AWS OpenID Connect account.", severity: checks.Info},
-		{accountType: "GoogleCloudAccount", expected: "uses a JSON key file. Replace it with a Google Cloud OpenID Connect account.", severity: checks.Info},
-		{accountType: "AzureSubscription", expected: "uses a deprecated Azure management certificate.", severity: checks.Warning},
+		{accountType: "AzureServicePrincipal", expected: "uses a client secret. Replace it with an Azure OpenID Connect account."},
+		{accountType: "AmazonWebServicesAccount", expected: "uses an access key. Replace it with an AWS OpenID Connect account."},
+		{accountType: "GoogleCloudAccount", expected: "uses a JSON key file. Replace it with a Google Cloud OpenID Connect account."},
+		{accountType: "AzureSubscription", expected: "uses a deprecated Azure management certificate."},
 		// OpenID Connect accounts store no secret
 		{accountType: "AzureOidc"},
 		{accountType: "AmazonWebServicesOidcAccount"},
@@ -34,7 +32,7 @@ func TestStaticCloudCredentialFinding(t *testing.T) {
 		{accountType: ""},
 	} {
 		t.Run(tc.accountType, func(t *testing.T) {
-			finding, severity, ok := staticCloudCredentialFinding("Accounts-1", "Production", tc.accountType)
+			finding, ok := staticCloudCredentialFinding("Accounts-1", "Production", tc.accountType)
 			message := finding.String()
 
 			if tc.expected == "" {
@@ -52,9 +50,6 @@ func TestStaticCloudCredentialFinding(t *testing.T) {
 			}
 			if finding.SourceID != "Accounts-1" || finding.Value != tc.accountType {
 				t.Fatalf("expected the account ID and account type in separate fields, got %+v", finding)
-			}
-			if severity != tc.severity {
-				t.Fatalf("expected severity %d, got %d", tc.severity, severity)
 			}
 		})
 	}
@@ -76,8 +71,8 @@ func TestStaticCloudCredentialsAccountDecoding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, severity, ok := staticCloudCredentialFinding(account.GetID(), account.GetName(), string(account.GetAccountType()))
-	if !ok || severity != checks.Warning {
-		t.Fatalf("expected the decoded account to be reported as a warning, got name %q type %q", account.GetName(), account.GetAccountType())
+	finding, ok := staticCloudCredentialFinding(account.GetID(), account.GetName(), string(account.GetAccountType()))
+	if !ok || finding.SourceID != "Accounts-1" || finding.SourceDescription != "Legacy Azure" {
+		t.Fatalf("expected the decoded account to be reported, got name %q type %q", account.GetName(), account.GetAccountType())
 	}
 }

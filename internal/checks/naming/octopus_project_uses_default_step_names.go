@@ -18,11 +18,6 @@ import (
 
 const OctoLintProjectDefaultStepNames = "OctoLintProjectDefaultStepNames"
 
-// DefaultStepNamesSeverity is the severity reported when steps use default names. A default name is a minor
-// readability issue, so it is below the default minimum severity of the report (checks.Warning) and is only shown
-// when the report is run with a lower -minSeverity.
-const DefaultStepNamesSeverity = 5
-
 // OctopusProjectDefaultStepNames checks to see if any project has too many steps.
 type OctopusProjectDefaultStepNames struct {
 	client       *client.Client
@@ -124,7 +119,7 @@ func (o OctopusProjectDefaultStepNames) Execute(concurrency int) (checks.Octopus
 			findings,
 			o.Id(),
 			"",
-			DefaultStepNamesSeverity,
+			checks.Info,
 			checks.Naming), nil
 	}
 
