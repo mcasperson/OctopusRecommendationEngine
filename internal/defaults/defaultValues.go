@@ -38,4 +38,6 @@ const MaxPotentialPIIDeploymentLogs = 50
 // PotentialPIIMinScore and PotentialPIIIgnoreTypes match the defaults of the alcatraz CLI's hook command. Dates,
 // URLs and IP addresses are everywhere in deployment configuration and logs, so reporting them is noise.
 const PotentialPIIMinScore = 0.5
+
+// The entity codes are documented at https://pkg.go.dev/github.com/hoophq/alcatraz/entities
 const PotentialPIIIgnoreTypes = "DATE_TIME,URL,IP_ADDRESS"

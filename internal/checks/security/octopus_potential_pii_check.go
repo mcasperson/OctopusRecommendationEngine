@@ -18,6 +18,9 @@ import (
 	"go.uber.org/zap"
 )
 
+// piiEntitiesURL documents the entity codes reported by the check and accepted by the ignore types option.
+const piiEntitiesURL = "https://pkg.go.dev/github.com/hoophq/alcatraz/entities"
+
 const OctoLintPotentialPII = "OctoLintPotentialPII"
 
 // maxPIIExamples is how many line numbers, or values when printing them, are listed for each type of PII found
@@ -342,7 +345,8 @@ func (o OctopusPotentialPIICheck) Execute(concurrency int) (checks.OctopusCheckR
 		return checks.NewOctopusCheckResultImpl(
 			"The following variables and deployment logs appear to contain personally identifiable information (PII). "+
 				"Anyone who can view them can read it. Remove it, or move it into sensitive variables "+
-				"(note these may include false positives):\n"+strings.Join(messages, "\n"),
+				"(note these may include false positives). Types can be excluded with the potentialPIIIgnoreTypes option; "+
+				"the entity codes are documented at "+piiEntitiesURL+":\n"+strings.Join(messages, "\n"),
 			o.Id(),
 			"",
 			checks.Warning,
