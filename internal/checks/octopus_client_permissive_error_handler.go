@@ -37,13 +37,16 @@ func (o OctopusClientPermissiveErrorHandler) HandleError(id string, group string
 //   - A version-controlled project whose Git credential is restricted to other repositories.
 //   - A version-controlled project whose files in Git refer to something Octopus doesn't have, e.g. a deleted
 //     project's slug.
+//   - A version-controlled project whose Git repository has no Octopus configuration on the branch being read,
+//     e.g. "Octopus configuration not found in the ".octopus" directory of reference refs/heads/main".
 func (o OctopusClientPermissiveErrorHandler) ShouldContinue(err error) bool {
 	apiError, ok := err.(*core.APIError)
 	if ok {
 		return isPermissionError(apiError) ||
 			isServerError(apiError) ||
 			IsGitCredentialRestrictionError(apiError.ErrorMessage) ||
-			IsGitReferenceMappingError(apiError.ErrorMessage)
+			IsGitReferenceMappingError(apiError.ErrorMessage) ||
+			IsGitConfigurationNotFoundError(apiError)
 	}
 	return true
 }
@@ -87,4 +90,25 @@ const gitReferenceMappingPrefix = "error mapping from "
 // version-controlled project's files could not be converted.
 func IsGitReferenceMappingError(message string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(message)), gitReferenceMappingPrefix)
+}
+
+// gitConfigurationNotFoundMessage is raised when a version-controlled project is read from a Git ref that holds no
+// Octopus configuration, e.g. an empty repository or a branch that doesn't contain the ".octopus" directory. The
+// detail is usually in the API error's Errors list, with a generic ErrorMessage:
+//
+//	There was a problem with your request. [Octopus configuration not found in the ".octopus" directory of
+//	reference refs/heads/main: The file 'schema_version.ocl' does not exist in the Git repository.]
+const gitConfigurationNotFoundMessage = "octopus configuration not found in the"
+
+// IsGitConfigurationNotFoundError reports whether an Octopus API error says a Git ref has no Octopus configuration.
+func IsGitConfigurationNotFoundError(apiError *core.APIError) bool {
+	if strings.Contains(strings.ToLower(apiError.ErrorMessage), gitConfigurationNotFoundMessage) {
+		return true
+	}
+	for _, e := range apiError.Errors {
+		if strings.Contains(strings.ToLower(e), gitConfigurationNotFoundMessage) {
+			return true
+		}
+	}
+	return false
 }

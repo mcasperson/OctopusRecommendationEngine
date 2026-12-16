@@ -32,6 +32,7 @@ func TestShouldContinue(t *testing.T) {
 		{name: "Git reference mapping", err: &core.APIError{StatusCode: 400, ErrorMessage: slugMappingMessage}, expected: true},
 		{name: "Git reference mapping, IDs to names", err: &core.APIError{StatusCode: 400, ErrorMessage: "Error mapping from IDs to names for variables"}, expected: true},
 		{name: "mapping mentioned mid-message", err: &core.APIError{StatusCode: 400, ErrorMessage: "Validation failed. Error mapping from slugs to IDs"}, expected: false},
+		{name: "Git configuration not found", err: &core.APIError{StatusCode: 400, ErrorMessage: "There was a problem with your request.", Errors: []string{"Octopus configuration not found in the \".octopus\" directory of reference refs/heads/master: The file 'schema_version.ocl' does not exist in the Git repository."}}, expected: true},
 		{name: "internal server error", err: &core.APIError{StatusCode: 500, ErrorMessage: "Something went wrong"}, expected: true},
 		{name: "bad gateway", err: &core.APIError{StatusCode: 502}, expected: true},
 		{name: "gateway timeout", err: &core.APIError{StatusCode: 504}, expected: true},
