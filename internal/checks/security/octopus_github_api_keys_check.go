@@ -23,7 +23,7 @@ import (
 const OctoLintGitHubApiKeys = "OctoLintGitHubApiKeys"
 
 // gitHubActionsOidcDocs documents how GitHub Actions can authenticate to Octopus with OIDC instead of an API key.
-const gitHubActionsOidcDocs = "https://octopus.com/docs/octopus-rest-api/openid-connect/github-actions"
+const gitHubActionsOidcDocs = "https://octopus.com/docs/api/authentication/openid-connect/github-actions"
 
 // gitHubPurposePattern matches phrases in an API key's purpose that link it to GitHub or GitHub Actions: "GitHub",
 // "Git Hub" or "Git-Hub" (which also covers "GitHub Actions"), "GHA", "GH Actions", and ".github/workflows", where
