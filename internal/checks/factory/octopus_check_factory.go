@@ -54,6 +54,7 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		security.NewOctopusStaticCloudCredentialsCheck(o.client, config, o.errorHandler),
 		security.NewOctopusUnusedUsersCheck(o.client, config, o.errorHandler),
 		security.NewOctopusTentacleLocalAdminCheck(o.client, config, o.errorHandler),
+		security.NewOctopusEveryoneTeamRolesCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusEnvironmentCountCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusDefaultProjectGroupCountCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusEmptyProjectCheck(o.client, config, o.errorHandler),
