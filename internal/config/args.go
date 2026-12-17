@@ -53,8 +53,10 @@ type OctolintConfig struct {
 	ExcludeProjectsRegex  StringSliceArgs
 
 	// These values are used to configure individual checks
-	MaxEnvironments                            int
-	ContainerImageRegex                        string
+	MaxEnvironments     int
+	ContainerImageRegex string
+	// ScriptRegex matches lines of inline scripts to report. The script regex check only runs when it is set.
+	ScriptRegex                                string
 	VariableNameRegex                          string
 	TargetNameRegex                            string
 	WorkerNameRegex                            string
@@ -112,6 +114,7 @@ type OctolintConfig struct {
 	MaxSecretsInScriptsProjects                int
 	MaxUnscopedSensitiveVariablesProjects      int
 	MaxUnmaskedSecretOutputVariablesProjects   int
+	MaxScriptRegexProjects                     int
 	MaxInsecureGitRepositoriesProjects         int
 	MaxMutableContainerImagesProjects          int
 	MaxUnrestrictedManualInterventionsProjects int
