@@ -84,6 +84,8 @@ func (o OctopusCheckFactory) BuildAllChecks(config *config.OctolintConfig) ([]ch
 		security.NewOctopusUnmaskedOutputVariablesCheck(o.client, config, o.errorHandler),
 		security.NewOctopusScriptRegexCheck(o.client, config, o.errorHandler),
 		security.NewOctopusFailedLoginsCheck(o.client, config, o.errorHandler),
+		security.NewOctopusNonSensitiveSecretParametersCheck(o.client, config, o.errorHandler),
+		security.NewOctopusProductionPromptedVariablesCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusOutdatedStepTemplateUsageCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusUnusedLibraryVariableSetsCheck(o.client, config, o.errorHandler),
 		organization.NewOctopusEnvironmentCountCheck(o.client, config, o.errorHandler),

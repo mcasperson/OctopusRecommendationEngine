@@ -26,7 +26,8 @@ type accountSummary struct {
 
 // environmentSummary is the subset of an environment that the account checks read.
 type environmentSummary struct {
-	Id string `json:"Id"`
+	Id   string `json:"Id"`
+	Name string `json:"Name"`
 }
 
 // getEnvironments returns every environment in the space.
