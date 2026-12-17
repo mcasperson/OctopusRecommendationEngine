@@ -110,6 +110,8 @@ type OctolintConfig struct {
 	MaxDebugVariablesProjects                  int
 	MaxUnusedUsers                             int
 	MaxLocalAdminHealthChecks                  int
+	MaxFailedLogins                            int
+	FailedLoginsDays                           int
 	MaxAdministrators                          int
 	MaxSecretsInScriptsProjects                int
 	MaxUnscopedSensitiveVariablesProjects      int

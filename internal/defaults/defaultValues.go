@@ -42,6 +42,12 @@ const MaxLocalAdminHealthChecks = 100
 
 // MaxAdministrators is the number of Octopus Administrators team members allowed before it is reported.
 const MaxAdministrators = 5
+
+// MaxFailedLogins is the number of failed sign-ins for one username or from one IP address allowed before it is reported.
+const MaxFailedLogins = 20
+
+// FailedLoginsDays is how many days of failed sign-ins are read from the audit log.
+const FailedLoginsDays = 7
 const MaxSecretsInScriptsProjects = 100
 const MaxUnscopedSensitiveVariablesProjects = 100
 const MaxInsecureGitRepositoriesProjects = 100
