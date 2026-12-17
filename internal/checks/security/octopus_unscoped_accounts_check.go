@@ -19,6 +19,9 @@ type accountSummary struct {
 	Name           string   `json:"Name"`
 	AccountType    string   `json:"AccountType"`
 	EnvironmentIds []string `json:"EnvironmentIds"`
+	// DeploymentSubjectKeys are the parts of the subject of the OIDC tokens an OIDC account requests for deployments
+	// and runbook runs. Only OIDC accounts have them.
+	DeploymentSubjectKeys []string `json:"DeploymentSubjectKeys"`
 }
 
 // environmentSummary is the subset of an environment that the account checks read.

@@ -9,6 +9,8 @@ import (
 // OctopusJsonCheckReport is the JSON document produced by the OctopusJsonCheckReporter.
 type OctopusJsonCheckReport struct {
 	Results []OctopusJsonCheckResult `json:"results"`
+	// Message explains an empty report, including how to include warnings when the minimum severity hides them.
+	Message string `json:"message,omitempty"`
 }
 
 // OctopusJsonCheckResult describes a single check result within the JSON document.
@@ -48,6 +50,10 @@ func (o OctopusJsonCheckReporter) Generate(results []checks.OctopusCheckResult) 
 				Category:    r.Category(),
 			})
 		}
+	}
+
+	if len(report.Results) == 0 && len(results) != 0 {
+		report.Message = noIssuesMessage(results, o.minSeverity)
 	}
 
 	output, err := json.MarshalIndent(report, "", "  ")

@@ -14,8 +14,8 @@ func TestMinSeverity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.MinSeverity != checks.Warning {
-		t.Fatalf("expected the default minimum severity to be warning (%d), got %d", checks.Warning, cfg.MinSeverity)
+	if cfg.MinSeverity != checks.Error {
+		t.Fatalf("expected the default minimum severity to be error (%d), got %d", checks.Error, cfg.MinSeverity)
 	}
 
 	cfg, err = ParseArgs([]string{"-configPath", configPath, "-minSeverity", "5"})

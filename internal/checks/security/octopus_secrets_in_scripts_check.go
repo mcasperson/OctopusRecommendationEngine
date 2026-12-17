@@ -46,7 +46,14 @@ type processStep struct {
 // processAction is the subset of a step's action that the checks read.
 type processAction struct {
 	Name       string                     `json:"Name"`
+	ActionType string                     `json:"ActionType"`
+	IsDisabled bool                       `json:"IsDisabled"`
 	Properties map[string]json.RawMessage `json:"Properties"`
+	// Container is the execution container the action runs in, if any.
+	Container *struct {
+		Image  string `json:"Image"`
+		FeedId string `json:"FeedId"`
+	} `json:"Container"`
 	// GitDependencies are the Git repositories the action pulls files from.
 	GitDependencies []struct {
 		Name          string `json:"Name"`

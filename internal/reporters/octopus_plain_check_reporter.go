@@ -30,7 +30,7 @@ func (o OctopusPlainCheckReporter) Generate(results []checks.OctopusCheckResult)
 	}
 
 	if len(report) == 0 {
-		return "No issues detected", nil
+		return noIssuesMessage(results, o.minSeverity), nil
 	} else {
 		report = append(report, "The checks are documented at https://github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/wiki")
 	}
