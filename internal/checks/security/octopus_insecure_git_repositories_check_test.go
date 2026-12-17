@@ -33,7 +33,7 @@ func TestInsecureGitURLProblems(t *testing.T) {
 	}
 }
 
-func TestRedactGitURL(t *testing.T) {
+func TestRedactURLCredentials(t *testing.T) {
 	tests := []struct {
 		url      string
 		expected string
@@ -47,7 +47,7 @@ func TestRedactGitURL(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		if actual := redactGitURL(test.url); actual != test.expected {
+		if actual := redactURLCredentials(test.url); actual != test.expected {
 			t.Errorf("url %q: expected %q, got %q", test.url, test.expected, actual)
 		}
 	}

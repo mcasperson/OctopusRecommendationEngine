@@ -94,7 +94,7 @@ func (o OctopusUnrestrictedDeploymentTeamsCheck) Execute(concurrency int) (check
 		}
 
 		g.Go(func() error {
-			assignments, err := o.scopedUserRoles(team.Id)
+			assignments, err := getTeamScopedUserRoles(o.client, team.Id)
 			if err != nil {
 				logging.VerboseError("Failed to get the roles of team "+team.Name+" in check "+o.Id(), zap.Error(err))
 				if !o.errorHandler.ShouldContinue(err) {
@@ -164,14 +164,14 @@ func (o OctopusUnrestrictedDeploymentTeamsCheck) teams(spaceID string) ([]octopu
 	}
 }
 
-// scopedUserRoles returns the roles of a team, in all spaces.
-func (o OctopusUnrestrictedDeploymentTeamsCheck) scopedUserRoles(teamID string) ([]scopedUserRole, error) {
+// getTeamScopedUserRoles returns the roles of a team, in all spaces.
+func getTeamScopedUserRoles(c *client.Client, teamID string) ([]scopedUserRole, error) {
 	assignments := []scopedUserRole{}
 
 	for skip := 0; ; skip += pageSize {
 		page, err := newclient.Get[resources.Resources[scopedUserRole]](
-			o.client.HttpSession(),
-			o.client.HttpSession().BaseURL.String()+"/api/teams/"+url.PathEscape(teamID)+"/scopeduserroles?skip="+
+			c.HttpSession(),
+			c.HttpSession().BaseURL.String()+"/api/teams/"+url.PathEscape(teamID)+"/scopeduserroles?skip="+
 				strconv.Itoa(skip)+"&take="+strconv.Itoa(pageSize))
 		if err != nil {
 			return nil, err

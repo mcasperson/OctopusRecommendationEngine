@@ -162,7 +162,7 @@ func insecureGitRepositoryFinding(sourceID string, description string, repositor
 		SourceID:          sourceID,
 		SourceDescription: description,
 		Type:              "insecure-git-repository",
-		Value:             redactGitURL(repositoryURL),
+		Value:             redactURLCredentials(repositoryURL),
 		Details:           strings.Join(problems, ", "),
 	}, true
 }
@@ -197,8 +197,8 @@ func insecureGitURLProblems(repositoryURL string) []string {
 	return problems
 }
 
-// redactGitURL replaces any credentials in an HTTP or HTTPS repository URL, so they aren't printed in the report.
-func redactGitURL(repositoryURL string) string {
+// redactURLCredentials replaces any credentials in an HTTP or HTTPS URL, so they aren't printed in the report.
+func redactURLCredentials(repositoryURL string) string {
 	trimmed := strings.TrimSpace(repositoryURL)
 	lower := strings.ToLower(trimmed)
 	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {

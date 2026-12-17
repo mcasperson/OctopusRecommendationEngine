@@ -30,12 +30,14 @@ const eventTimeFormat = "2006-01-02T15:04:05-0700"
 // octopusUser is the subset of a user returned by /api/users/all that this check reads. The go client's User type
 // doesn't include when the user was created.
 type octopusUser struct {
-	Id          string     `json:"Id"`
-	Username    string     `json:"Username"`
-	DisplayName string     `json:"DisplayName"`
-	IsActive    bool       `json:"IsActive"`
-	IsService   bool       `json:"IsService"`
-	Created     *time.Time `json:"Created"`
+	Id          string `json:"Id"`
+	Username    string `json:"Username"`
+	DisplayName string `json:"DisplayName"`
+	IsActive    bool   `json:"IsActive"`
+	IsService   bool   `json:"IsService"`
+	// ServiceAccountType is "Agent" for AI agent service accounts, and "Standard" for other service accounts.
+	ServiceAccountType string     `json:"ServiceAccountType"`
+	Created            *time.Time `json:"Created"`
 }
 
 // userEvent is the subset of an audit event that this check reads.
