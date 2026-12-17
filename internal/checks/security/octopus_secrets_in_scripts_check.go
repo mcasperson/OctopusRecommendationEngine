@@ -141,9 +141,7 @@ func (o OctopusSecretsInScriptsCheck) Execute(concurrency int) (checks.OctopusCh
 	g, _ := errgroup.WithContext(context.Background())
 	g.SetLimit(max(concurrency, 1))
 
-	o.scanProjects(g, scanScript, recordError)
-	o.scanStepTemplates(scanScript, recordError)
-	o.scanScriptModules(g, scanScript, recordError)
+	walkScripts(o.client, o.config, o.config.MaxSecretsInScriptsProjects, g, scanScript, recordError)
 
 	if err := g.Wait(); err != nil {
 		return nil, err
@@ -176,29 +174,38 @@ func (o OctopusSecretsInScriptsCheck) Execute(concurrency int) (checks.OctopusCh
 		checks.Security), nil
 }
 
-// scanProjects scans the scripts in each project's deployment process and runbooks.
-func (o OctopusSecretsInScriptsCheck) scanProjects(g *errgroup.Group, scanScript func(string, string, string), recordError func(string, error)) {
+// walkScripts calls scanScript, from up to the group's limit of goroutines, with each inline script in the space: in
+// the deployment process and runbooks of up to maxProjects projects (0 means all), in step templates, and in script
+// modules. It is called with where the script is, the ID of the resource that holds it, and the script.
+func walkScripts(c *client.Client, cfg *config.OctolintConfig, maxProjects int, g *errgroup.Group, scanScript func(string, string, string), recordError func(string, error)) {
+	walkProjectScripts(c, cfg, maxProjects, g, scanScript, recordError)
+	walkStepTemplateScripts(c, scanScript, recordError)
+	walkScriptModules(c, g, scanScript, recordError)
+}
+
+// walkProjectScripts scans the scripts in each project's deployment process and runbooks.
+func walkProjectScripts(c *client.Client, cfg *config.OctolintConfig, maxProjects int, g *errgroup.Group, scanScript func(string, string, string), recordError func(string, error)) {
 	allProjects, err := client_wrapper.GetProjectsWithFilter(
-		o.client,
-		o.client.GetSpaceID(),
-		o.config.ExcludeProjectsExcept,
-		o.config.ExcludeProjects,
-		o.config.MaxSecretsInScriptsProjects)
+		c,
+		c.GetSpaceID(),
+		cfg.ExcludeProjectsExcept,
+		cfg.ExcludeProjects,
+		maxProjects)
 	if err != nil {
 		recordError("Failed to get projects", err)
 		return
 	}
 
-	walkProjectProcesses(o.client, allProjects, g, func(owner string, projectID string, p process) {
+	walkProjectProcesses(c, allProjects, g, func(owner string, projectID string, p process) {
 		scanProcess(scanScript, owner, projectID, p)
 	}, recordError)
 }
 
-// scanStepTemplates scans the scripts in the space's step templates.
-func (o OctopusSecretsInScriptsCheck) scanStepTemplates(scanScript func(string, string, string), recordError func(string, error)) {
+// walkStepTemplateScripts scans the scripts in the space's step templates.
+func walkStepTemplateScripts(c *client.Client, scanScript func(string, string, string), recordError func(string, error)) {
 	templates, err := newclient.Get[[]templateWithProperties](
-		o.client.HttpSession(),
-		o.client.HttpSession().BaseURL.String()+"/api/"+o.client.GetSpaceID()+"/actiontemplates/all")
+		c.HttpSession(),
+		c.HttpSession().BaseURL.String()+"/api/"+c.GetSpaceID()+"/actiontemplates/all")
 	if err != nil {
 		recordError("Failed to get step templates", err)
 		return
@@ -211,13 +218,13 @@ func (o OctopusSecretsInScriptsCheck) scanStepTemplates(scanScript func(string, 
 	}
 }
 
-// scanScriptModules scans the space's script modules, which are library variable sets holding a script.
-func (o OctopusSecretsInScriptsCheck) scanScriptModules(g *errgroup.Group, scanScript func(string, string, string), recordError func(string, error)) {
+// walkScriptModules scans the space's script modules, which are library variable sets holding a script.
+func walkScriptModules(c *client.Client, g *errgroup.Group, scanScript func(string, string, string), recordError func(string, error)) {
 	sets, err := newclient.Get[[]struct {
 		Id          string `json:"Id"`
 		Name        string `json:"Name"`
 		ContentType string `json:"ContentType"`
-	}](o.client.HttpSession(), o.client.HttpSession().BaseURL.String()+"/api/"+o.client.GetSpaceID()+"/libraryvariablesets/all")
+	}](c.HttpSession(), c.HttpSession().BaseURL.String()+"/api/"+c.GetSpaceID()+"/libraryvariablesets/all")
 	if err != nil {
 		recordError("Failed to get library variable sets", err)
 		return
@@ -231,7 +238,7 @@ func (o OctopusSecretsInScriptsCheck) scanScriptModules(g *errgroup.Group, scanS
 		g.Go(func() error {
 			variableSet, err := newclient.Get[struct {
 				Variables []variableWithValue `json:"Variables"`
-			}](o.client.HttpSession(), o.client.HttpSession().BaseURL.String()+"/api/"+o.client.GetSpaceID()+"/variables/variableset-"+url.PathEscape(set.Id))
+			}](c.HttpSession(), c.HttpSession().BaseURL.String()+"/api/"+c.GetSpaceID()+"/variables/variableset-"+url.PathEscape(set.Id))
 			if err != nil {
 				recordError("Failed to get script module "+set.Name, err)
 				return nil

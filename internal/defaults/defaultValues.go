@@ -45,6 +45,7 @@ const MaxAdministrators = 5
 const MaxSecretsInScriptsProjects = 100
 const MaxUnscopedSensitiveVariablesProjects = 100
 const MaxInsecureGitRepositoriesProjects = 100
+const MaxUnmaskedSecretOutputVariablesProjects = 100
 const MaxMutableContainerImagesProjects = 100
 const MaxUnrestrictedManualInterventionsProjects = 100
 const MaxPotentialPIIProjects = 100
