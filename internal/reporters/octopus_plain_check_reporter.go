@@ -32,7 +32,7 @@ func (o OctopusPlainCheckReporter) Generate(results []checks.OctopusCheckResult)
 	if len(report) == 0 {
 		return noIssuesMessage(results, o.minSeverity), nil
 	} else {
-		report = append(report, "The checks are documented at https://github.com/OctopusSolutionsEngineering/OctopusRecommendationEngine/wiki")
+		report = append(report, "The checks are documented at https://github.com/mcasperson/OctopusRecommendationEngine/wiki")
 	}
 
 	return strings.Join(report[:], "\n\n"), nil
