@@ -39,6 +39,11 @@ const MaxUnusedUsers = 0
 // MaxLocalAdminHealthChecks is how many recent health check tasks are read. Machine policies health check machines
 // regularly, so the most recent checks usually include every machine.
 const MaxLocalAdminHealthChecks = 100
+
+// MaxAdministrators is the number of Octopus Administrators team members allowed before it is reported.
+const MaxAdministrators = 5
+const MaxSecretsInScriptsProjects = 100
+const MaxUnscopedSensitiveVariablesProjects = 100
 const MaxPotentialPIIProjects = 100
 const MaxPotentialPIITenants = 100
 const MaxPotentialPIIDeploymentLogs = 50

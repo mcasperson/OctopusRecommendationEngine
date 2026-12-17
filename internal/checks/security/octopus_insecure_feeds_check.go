@@ -89,6 +89,18 @@ func (o OctopusInsecureFeedsCheck) Execute(concurrency int) (checks.OctopusCheck
 			}
 		}
 
+		if m.GetFeedType() == feeds.FeedTypeNpm {
+			if typedFeed, ok := m.(*feeds.NpmFeed); ok && strings.HasPrefix(typedFeed.FeedURI, "http://") {
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
+			}
+		}
+
+		if m.GetFeedType() == feeds.FeedTypePyPI {
+			if typedFeed, ok := m.(*feeds.PyPiFeed); ok && strings.HasPrefix(typedFeed.FeedURI, "http://") {
+				insecureFeeds = append(insecureFeeds, insecureFeedFinding(m.GetID(), m.GetName(), typedFeed.FeedURI))
+			}
+		}
+
 	}
 
 	if len(insecureFeeds) > 0 {
