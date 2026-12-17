@@ -87,7 +87,7 @@ func (o OctopusGitHubApiKeysCheck) Execute(concurrency int) (checks.OctopusCheck
 		}
 
 		g.Go(func() error {
-			keys, err := o.apiKeys(u.Id)
+			keys, err := getUserApiKeys(o.client, u.Id)
 			if err != nil {
 				logging.VerboseError("Failed to get the API keys of user "+u.Username+" in check "+o.Id(), zap.Error(err))
 				if !o.errorHandler.ShouldContinue(err) {
@@ -138,14 +138,14 @@ func (o OctopusGitHubApiKeysCheck) Execute(concurrency int) (checks.OctopusCheck
 		checks.Security), nil
 }
 
-// apiKeys returns all the API keys of a user.
-func (o OctopusGitHubApiKeysCheck) apiKeys(userID string) ([]apiKeyDetails, error) {
+// getUserApiKeys returns all the API keys of a user.
+func getUserApiKeys(c *client.Client, userID string) ([]apiKeyDetails, error) {
 	keys := []apiKeyDetails{}
 
 	for skip := 0; ; skip += pageSize {
 		page, err := newclient.Get[resources.Resources[apiKeyDetails]](
-			o.client.HttpSession(),
-			o.client.HttpSession().BaseURL.String()+"/api/users/"+url.PathEscape(userID)+"/apikeys?skip="+strconv.Itoa(skip)+"&take="+strconv.Itoa(pageSize))
+			c.HttpSession(),
+			c.HttpSession().BaseURL.String()+"/api/users/"+url.PathEscape(userID)+"/apikeys?skip="+strconv.Itoa(skip)+"&take="+strconv.Itoa(pageSize))
 		if err != nil {
 			return nil, err
 		}
@@ -156,6 +156,23 @@ func (o OctopusGitHubApiKeysCheck) apiKeys(userID string) ([]apiKeyDetails, erro
 			return keys, nil
 		}
 	}
+}
+
+// apiKeyUsageNotes describes when an API key was last used and when it expires.
+func apiKeyUsageNotes(key apiKeyDetails) string {
+	notes := []string{}
+	switch {
+	case !key.IsLastUsedTimestampKnown || key.LastUsedTimeStamp == nil:
+		notes = append(notes, "Last use unknown")
+	default:
+		notes = append(notes, "Last used on "+key.LastUsedTimeStamp.UTC().Format("2006-01-02"))
+	}
+	if key.Expires == nil {
+		notes = append(notes, "never expires")
+	} else {
+		notes = append(notes, "expires on "+key.Expires.UTC().Format("2006-01-02"))
+	}
+	return strings.Join(notes, "; ")
 }
 
 // gitHubApiKeyFinding returns a finding if an API key's purpose links it to GitHub or GitHub Actions.
@@ -169,25 +186,12 @@ func gitHubApiKeyFinding(u octopusUser, key apiKeyDetails) (checks.OctopusCheckF
 		description = `Service account "` + u.Username + `"`
 	}
 
-	notes := []string{}
-	switch {
-	case !key.IsLastUsedTimestampKnown || key.LastUsedTimeStamp == nil:
-		notes = append(notes, "Last use unknown")
-	default:
-		notes = append(notes, "Last used on "+key.LastUsedTimeStamp.UTC().Format("2006-01-02"))
-	}
-	if key.Expires == nil {
-		notes = append(notes, "never expires")
-	} else {
-		notes = append(notes, "expires on "+key.Expires.UTC().Format("2006-01-02"))
-	}
-
 	return checks.OctopusCheckFinding{
 		SourceID:          key.Id,
 		SourceDescription: description,
 		Type:              "github-api-key",
 		// The purpose is the key's name and description, not the key itself
 		Value:   key.Purpose,
-		Details: strings.Join(notes, "; "),
+		Details: apiKeyUsageNotes(key),
 	}, true
 }

@@ -111,6 +111,7 @@ type OctolintConfig struct {
 	MaxAdministrators                         int
 	MaxSecretsInScriptsProjects               int
 	MaxUnscopedSensitiveVariablesProjects     int
+	MaxInsecureGitRepositoriesProjects        int
 	MaxPotentialPIIProjects                   int
 	MaxPotentialPIITenants                    int
 	MaxPotentialPIIDeploymentLogs             int

@@ -90,7 +90,7 @@ func (o OctopusBroadOidcIdentitiesCheck) Execute(concurrency int) (checks.Octopu
 		}
 
 		g.Go(func() error {
-			identities, err := o.oidcIdentities(u.Id)
+			identities, err := getOidcIdentities(o.client, u.Id)
 			if err != nil {
 				logging.VerboseError("Failed to get the OIDC identities of service account "+u.Username+" in check "+o.Id(), zap.Error(err))
 				if !o.errorHandler.ShouldContinue(err) {
@@ -141,13 +141,13 @@ func (o OctopusBroadOidcIdentitiesCheck) Execute(concurrency int) (checks.Octopu
 		checks.Security), nil
 }
 
-// oidcIdentities returns all the OIDC identities of a service account.
-func (o OctopusBroadOidcIdentitiesCheck) oidcIdentities(serviceAccountID string) ([]oidcIdentity, error) {
+// getOidcIdentities returns all the OIDC identities of a service account.
+func getOidcIdentities(c *client.Client, serviceAccountID string) ([]oidcIdentity, error) {
 	identities := []oidcIdentity{}
 	for skip := 0; ; skip += pageSize {
 		page, err := newclient.Get[oidcIdentities](
-			o.client.HttpSession(),
-			o.client.HttpSession().BaseURL.String()+"/api/serviceaccounts/"+url.PathEscape(serviceAccountID)+
+			c.HttpSession(),
+			c.HttpSession().BaseURL.String()+"/api/serviceaccounts/"+url.PathEscape(serviceAccountID)+
 				"/oidcidentities/v1?skip="+strconv.Itoa(skip)+"&take="+strconv.Itoa(pageSize))
 		if err != nil {
 			return nil, err

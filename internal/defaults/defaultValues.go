@@ -44,6 +44,7 @@ const MaxLocalAdminHealthChecks = 100
 const MaxAdministrators = 5
 const MaxSecretsInScriptsProjects = 100
 const MaxUnscopedSensitiveVariablesProjects = 100
+const MaxInsecureGitRepositoriesProjects = 100
 const MaxPotentialPIIProjects = 100
 const MaxPotentialPIITenants = 100
 const MaxPotentialPIIDeploymentLogs = 50

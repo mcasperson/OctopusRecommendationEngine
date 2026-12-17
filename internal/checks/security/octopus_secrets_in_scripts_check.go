@@ -37,13 +37,21 @@ const customScriptPropertyPrefix = "Octopus.Action.CustomScripts."
 // separate variable, which this does not match.
 var scriptModulePattern = regexp.MustCompile(`^Octopus\.Script\.Module\[(.*)\]$`)
 
-// processStep is the subset of a deployment or runbook process step that this check reads.
+// processStep is the subset of a deployment or runbook process step that the checks read.
 type processStep struct {
-	Name    string `json:"Name"`
-	Actions []struct {
-		Name       string                     `json:"Name"`
-		Properties map[string]json.RawMessage `json:"Properties"`
-	} `json:"Actions"`
+	Name    string          `json:"Name"`
+	Actions []processAction `json:"Actions"`
+}
+
+// processAction is the subset of a step's action that the checks read.
+type processAction struct {
+	Name       string                     `json:"Name"`
+	Properties map[string]json.RawMessage `json:"Properties"`
+	// GitDependencies are the Git repositories the action pulls files from.
+	GitDependencies []struct {
+		Name          string `json:"Name"`
+		RepositoryUri string `json:"RepositoryUri"`
+	} `json:"GitDependencies"`
 }
 
 // process is the subset of a deployment or runbook process that this check reads.
@@ -174,74 +182,9 @@ func (o OctopusSecretsInScriptsCheck) scanProjects(g *errgroup.Group, scanScript
 		return
 	}
 
-	spaceURL := o.client.HttpSession().BaseURL.String() + "/api/" + o.client.GetSpaceID()
-
-	for _, p := range allProjects {
-		g.Go(func() error {
-			deploymentProcessURL := spaceURL + "/deploymentprocesses/" + url.PathEscape(p.DeploymentProcessID)
-			if p.IsVersionControlled {
-				gitSettings, ok := p.PersistenceSettings.(projects2.GitPersistenceSettings)
-				if !ok || gitSettings.DefaultBranch() == "" {
-					return nil
-				}
-				gitRef := gitSettings.DefaultBranch()
-				if !strings.HasPrefix(gitRef, "refs/") {
-					gitRef = "refs/heads/" + gitRef
-				}
-				deploymentProcessURL = spaceURL + "/projects/" + url.PathEscape(p.ID) + "/" + url.PathEscape(gitRef) + "/deploymentprocesses"
-			}
-
-			deploymentProcess, err := newclient.Get[process](o.client.HttpSession(), deploymentProcessURL)
-			if err != nil {
-				recordError("Failed to get the deployment process of project "+p.Name, err)
-			} else {
-				scanProcess(scanScript, `Project "`+p.Name+`"`, p.ID, *deploymentProcess)
-			}
-
-			// Runbooks of version-controlled projects are stored in Git, and are not scanned
-			if p.IsVersionControlled {
-				return nil
-			}
-
-			runbooks, err := o.runbooks(spaceURL, p.ID)
-			if err != nil {
-				recordError("Failed to get the runbooks of project "+p.Name, err)
-				return nil
-			}
-
-			for _, runbook := range runbooks {
-				runbookProcess, err := newclient.Get[process](
-					o.client.HttpSession(), spaceURL+"/runbookProcesses/"+url.PathEscape(runbook.RunbookProcessId))
-				if err != nil {
-					recordError("Failed to get the process of runbook "+runbook.Name+" in project "+p.Name, err)
-					continue
-				}
-				scanProcess(scanScript, `Project "`+p.Name+`" runbook "`+runbook.Name+`"`, p.ID, *runbookProcess)
-			}
-
-			return nil
-		})
-	}
-}
-
-// runbooks returns all the runbooks of a project.
-func (o OctopusSecretsInScriptsCheck) runbooks(spaceURL string, projectID string) ([]runbookSummary, error) {
-	runbooks := []runbookSummary{}
-
-	for skip := 0; ; skip += pageSize {
-		page, err := newclient.Get[resources.Resources[runbookSummary]](
-			o.client.HttpSession(),
-			spaceURL+"/projects/"+url.PathEscape(projectID)+"/runbooks?skip="+strconv.Itoa(skip)+"&take="+strconv.Itoa(pageSize))
-		if err != nil {
-			return nil, err
-		}
-
-		runbooks = append(runbooks, page.Items...)
-
-		if len(page.Items) < pageSize {
-			return runbooks, nil
-		}
-	}
+	walkProjectProcesses(o.client, allProjects, g, func(owner string, projectID string, p process) {
+		scanProcess(scanScript, owner, projectID, p)
+	}, recordError)
 }
 
 // scanStepTemplates scans the scripts in the space's step templates.
@@ -346,4 +289,78 @@ func scriptProperties(properties map[string]json.RawMessage) []stepScript {
 	}
 
 	return scripts
+}
+
+// walkProjectProcesses calls visit, from up to the group's limit of goroutines, with the deployment process and the
+// runbook processes of each project. The deployment process of a version-controlled project is read from its default
+// branch. The runbooks of version-controlled projects are stored in Git, and are not visited.
+func walkProjectProcesses(c *client.Client, allProjects []*projects2.Project, g *errgroup.Group, visit func(owner string, projectID string, p process), recordError func(string, error)) {
+	spaceURL := c.HttpSession().BaseURL.String() + "/api/" + c.GetSpaceID()
+
+	for _, p := range allProjects {
+		g.Go(func() error {
+			deploymentProcessURL := spaceURL + "/deploymentprocesses/" + url.PathEscape(p.DeploymentProcessID)
+			if p.IsVersionControlled {
+				gitSettings, ok := p.PersistenceSettings.(projects2.GitPersistenceSettings)
+				if !ok || gitSettings.DefaultBranch() == "" {
+					return nil
+				}
+				gitRef := gitSettings.DefaultBranch()
+				if !strings.HasPrefix(gitRef, "refs/") {
+					gitRef = "refs/heads/" + gitRef
+				}
+				deploymentProcessURL = spaceURL + "/projects/" + url.PathEscape(p.ID) + "/" + url.PathEscape(gitRef) + "/deploymentprocesses"
+			}
+
+			deploymentProcess, err := newclient.Get[process](c.HttpSession(), deploymentProcessURL)
+			if err != nil {
+				recordError("Failed to get the deployment process of project "+p.Name, err)
+			} else {
+				visit(`Project "`+p.Name+`"`, p.ID, *deploymentProcess)
+			}
+
+			// Runbooks of version-controlled projects are stored in Git, and are not visited
+			if p.IsVersionControlled {
+				return nil
+			}
+
+			runbooks, err := getRunbooks(c, spaceURL, p.ID)
+			if err != nil {
+				recordError("Failed to get the runbooks of project "+p.Name, err)
+				return nil
+			}
+
+			for _, runbook := range runbooks {
+				runbookProcess, err := newclient.Get[process](
+					c.HttpSession(), spaceURL+"/runbookProcesses/"+url.PathEscape(runbook.RunbookProcessId))
+				if err != nil {
+					recordError("Failed to get the process of runbook "+runbook.Name+" in project "+p.Name, err)
+					continue
+				}
+				visit(`Project "`+p.Name+`" runbook "`+runbook.Name+`"`, p.ID, *runbookProcess)
+			}
+
+			return nil
+		})
+	}
+}
+
+// getRunbooks returns all the runbooks of a project.
+func getRunbooks(c *client.Client, spaceURL string, projectID string) ([]runbookSummary, error) {
+	runbooks := []runbookSummary{}
+
+	for skip := 0; ; skip += pageSize {
+		page, err := newclient.Get[resources.Resources[runbookSummary]](
+			c.HttpSession(),
+			spaceURL+"/projects/"+url.PathEscape(projectID)+"/runbooks?skip="+strconv.Itoa(skip)+"&take="+strconv.Itoa(pageSize))
+		if err != nil {
+			return nil, err
+		}
+
+		runbooks = append(runbooks, page.Items...)
+
+		if len(page.Items) < pageSize {
+			return runbooks, nil
+		}
+	}
 }
